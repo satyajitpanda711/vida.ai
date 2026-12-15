@@ -5,6 +5,11 @@ import {
   fetchFilteredAlternativeCandidates,
   fetchProductFromOFF,
 } from '@/lib/openfoodfacts';
+import {
+  fetchIFCTAlternatives,
+  fetchProductFromIFCT,
+  isIFCTBarcode,
+} from '@/lib/ifct';
 import { rankAlternativesWithGroq } from '@/lib/groq';
 import { requireAuthUser } from '@/lib/auth';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
@@ -26,12 +31,14 @@ export async function GET(
     let product = await Product.findOne({ barcode: cleanBarcode });
 
     if (!product) {
-      const offData = await fetchProductFromOFF(cleanBarcode);
-      if (!offData) {
+      const sourceData = isIFCTBarcode(cleanBarcode)
+        ? await fetchProductFromIFCT(cleanBarcode)
+        : await fetchProductFromOFF(cleanBarcode);
+      if (!sourceData) {
         return jsonError(`Product with barcode "${cleanBarcode}" not found`, 404);
       }
       product = await Product.create({
-        ...offData,
+        ...sourceData,
         fetchedAt: new Date(),
       });
     }
@@ -50,13 +57,19 @@ export async function GET(
     }
 
     // Step 1: Fetch real category peers & deterministically filter by nutritional criteria
-    const candidates = await fetchFilteredAlternativeCandidates({
-      barcode: product.barcode,
-      categoryTags: product.categoryTags,
-      nutriScore: product.nutriScore,
-      novaGroup: product.novaGroup,
-      per100g: product.nutrients.per100g,
-    });
+    const candidates = isIFCTBarcode(product.barcode)
+      ? await fetchIFCTAlternatives({
+          barcode: product.barcode,
+          categories: product.categories,
+          per100g: product.nutrients.per100g,
+        })
+      : await fetchFilteredAlternativeCandidates({
+          barcode: product.barcode,
+          categoryTags: product.categoryTags,
+          nutriScore: product.nutriScore,
+          novaGroup: product.novaGroup,
+          per100g: product.nutrients.per100g,
+        });
 
     if (candidates.length === 0) {
       return jsonOk({

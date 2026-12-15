@@ -312,3 +312,78 @@ export async function fetchFilteredAlternativeCandidates(product: {
 
   return candidates;
 }
+
+export interface ProductSearchItem {
+  barcode: string;
+  name: string;
+  brand: string;
+  imageUrl: string | null;
+  nutriScore: string | null;
+  novaGroup: number | null;
+  caloriesPer100g: number | null;
+}
+
+/**
+ * Searches Open Food Facts by product name / keywords when a barcode is not available.
+ */
+export async function searchProductsByNameFromOFF(
+  query: string,
+  limit = 12
+): Promise<ProductSearchItem[]> {
+  const cleanQuery = query.trim();
+  if (!cleanQuery) return [];
+
+  const params = new URLSearchParams({
+    search_terms: cleanQuery,
+    search_simple: '1',
+    action: 'process',
+    json: '1',
+    page_size: String(limit),
+    fields:
+      'code,product_name,brands,image_front_small_url,nutriscore_grade,nova_group,nutriments',
+  });
+
+  const url = `${OFF_BASE_URL}/cgi/search.pl?${params.toString()}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT },
+    next: { revalidate: 1800 },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Open Food Facts search error: ${res.status}`);
+  }
+
+  const data = (await res.json()) as {
+    products?: Array<Record<string, unknown>>;
+  };
+
+  const results: ProductSearchItem[] = [];
+  for (const item of data.products ?? []) {
+    const code = typeof item.code === 'string' ? item.code.trim() : '';
+    const name = typeof item.product_name === 'string' ? item.product_name.trim() : '';
+    if (!code || !name) continue;
+
+    const nutriments = (item.nutriments as Record<string, unknown>) ?? {};
+    const nutriScore =
+      typeof item.nutriscore_grade === 'string' && item.nutriscore_grade.length === 1
+        ? item.nutriscore_grade.toLowerCase()
+        : null;
+    const novaGroup =
+      typeof item.nova_group === 'number' && item.nova_group >= 1 && item.nova_group <= 4
+        ? item.nova_group
+        : null;
+
+    results.push({
+      barcode: code,
+      name,
+      brand: (typeof item.brands === 'string' && item.brands.trim()) || 'Unknown Brand',
+      imageUrl:
+        typeof item.image_front_small_url === 'string' ? item.image_front_small_url : null,
+      nutriScore,
+      novaGroup,
+      caloriesPer100g: toNum(nutriments['energy-kcal_100g']),
+    });
+  }
+
+  return results;
+}

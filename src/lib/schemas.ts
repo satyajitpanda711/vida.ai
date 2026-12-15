@@ -37,6 +37,19 @@ export const AIAnalysisSchema = z.object({
       severity: z.enum(['low', 'medium', 'high']),
     })
   ),
+  ingredientBreakdown: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        role: z.string().min(1),
+        explanation: z.string().min(1),
+        impact: z.enum(['positive', 'neutral', 'caution']),
+      })
+    )
+    .max(12)
+    .optional(),
+  processingLevel: z.string().min(1).optional(),
+  whoShouldLimit: z.string().min(1).optional(),
   dietaryTags: z.array(z.string().min(1)).max(12),
   recommendedFrequency: z.string().min(1),
 });
@@ -73,6 +86,94 @@ export const PersonalInsightsSchema = z.object({
 
 export type PersonalInsights = z.infer<typeof PersonalInsightsSchema>;
 
+/**
+ * Detailed AI explanation for a single clicked ingredient.
+ */
+export const IngredientInsightSchema = z.object({
+  ingredient: z.string().min(1),
+  category: z.string().min(1),
+  healthImpact: z.enum(['positive', 'neutral', 'caution', 'limit']),
+  whatItIs: z.string().min(10).max(500),
+  whatItDoesInFood: z.string().min(10).max(400),
+  bodyEffects: z.string().min(10).max(500),
+  whoShouldAvoid: z.string().min(1).max(300),
+  dailyGuidance: z.string().min(10).max(350),
+});
+
+export type IngredientInsight = z.infer<typeof IngredientInsightSchema>;
+
+/**
+ * AI Meal & Portion Estimator output validated with Zod.
+ */
+export const MealEstimateSchema = z.object({
+  mealTitle: z.string().min(1).max(160),
+  portionLabel: z.string().min(1).max(100),
+  confidence: z.enum(['high', 'medium', 'low']),
+  assumptions: z.string().min(5).max(400),
+  nutrients: z.object({
+    calories: z.number().nonnegative(),
+    protein: z.number().nonnegative(),
+    carbs: z.number().nonnegative(),
+    sugar: z.number().nonnegative(),
+    fat: z.number().nonnegative(),
+    fiber: z.number().nonnegative(),
+    sodiumMg: z.number().nonnegative(),
+  }),
+});
+
+export type MealEstimate = z.infer<typeof MealEstimateSchema>;
+
+export const CreateSavedFoodSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  brand: z.string().trim().max(120).optional(),
+  portionLabel: z.string().trim().min(1).max(80).default('1 serving'),
+  defaultMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('snack'),
+  source: z.enum(['manual', 'ai_estimated', 'product']).default('manual'),
+  nutrients: NutrientProfileSchema,
+});
+
+export const CreateWeightLogSchema = z.object({
+  weightKg: z.number().min(20).max(350),
+  note: z.string().trim().max(200).optional(),
+  loggedAt: z.string().datetime().optional(),
+});
+
+export const CreateWaterLogSchema = z.object({
+  amountMl: z.number().int().min(10).max(5000),
+  loggedAt: z.string().datetime().optional(),
+});
+
+export const CreateMealComboSchema = z.object({
+  name: z.string().trim().min(1).max(140),
+  defaultMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('breakfast'),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(160),
+        portionLabel: z.string().trim().min(1).max(80).default('1 serving'),
+        nutrients: NutrientProfileSchema,
+      })
+    )
+    .min(1)
+    .max(12),
+});
+
+export const NutritionLabelParseSchema = z.object({
+  productName: z.string().min(1).max(160),
+  servingSize: z.string().min(1).max(80),
+  nutrients: z.object({
+    calories: z.number().nonnegative().nullable(),
+    protein: z.number().nonnegative().nullable(),
+    carbs: z.number().nonnegative().nullable(),
+    sugar: z.number().nonnegative().nullable(),
+    fat: z.number().nonnegative().nullable(),
+    fiber: z.number().nonnegative().nullable(),
+    sodiumMg: z.number().nonnegative().nullable(),
+  }),
+});
+
+export type NutritionLabelParse = z.infer<typeof NutritionLabelParseSchema>;
+
 // --- API Request Validation Schemas ---
 
 export const RegisterSchema = z.object({
@@ -88,6 +189,17 @@ export const RegisterSchema = z.object({
     })
     .optional(),
   dietaryPreferences: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+  dailyWaterGoalMl: z.number().int().min(500).max(10000).optional(),
+  biometrics: z
+    .object({
+      age: z.number().int().min(12).max(110).optional(),
+      gender: z.enum(['male', 'female']).optional(),
+      heightCm: z.number().min(100).max(250).optional(),
+      weightKg: z.number().min(25).max(300).optional(),
+      activityLevel: z.enum(['sedentary', 'light', 'moderate', 'active']).optional(),
+      fitnessGoal: z.enum(['lose', 'maintain', 'gain']).optional(),
+    })
+    .optional(),
 });
 
 export const LoginSchema = z.object({
@@ -106,6 +218,17 @@ export const UpdateProfileSchema = z.object({
     })
     .optional(),
   dietaryPreferences: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+  dailyWaterGoalMl: z.number().int().min(500).max(10000).optional(),
+  biometrics: z
+    .object({
+      age: z.number().int().min(12).max(110).optional(),
+      gender: z.enum(['male', 'female']).optional(),
+      heightCm: z.number().min(100).max(250).optional(),
+      weightKg: z.number().min(25).max(300).optional(),
+      activityLevel: z.enum(['sedentary', 'light', 'moderate', 'active']).optional(),
+      fitnessGoal: z.enum(['lose', 'maintain', 'gain']).optional(),
+    })
+    .optional(),
 });
 
 export const CreateFoodLogSchema = z.object({

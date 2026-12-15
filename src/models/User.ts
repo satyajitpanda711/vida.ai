@@ -11,6 +11,15 @@ export interface IUser extends Document {
     fat: number;
   };
   dietaryPreferences: string[];
+  dailyWaterGoalMl: number;
+  biometrics?: {
+    age?: number;
+    gender?: 'male' | 'female';
+    heightCm?: number;
+    weightKg?: number;
+    activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active';
+    fitnessGoal?: 'lose' | 'maintain' | 'gain';
+  };
   tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +37,15 @@ const UserSchema = new Schema<IUser>(
       fat: { type: Number, default: 65 },
     },
     dietaryPreferences: { type: [String], default: [] },
+    dailyWaterGoalMl: { type: Number, default: 2500, min: 500, max: 10000 },
+    biometrics: {
+      age: { type: Number },
+      gender: { type: String, enum: ['male', 'female'] },
+      heightCm: { type: Number },
+      weightKg: { type: Number },
+      activityLevel: { type: String, enum: ['sedentary', 'light', 'moderate', 'active'] },
+      fitnessGoal: { type: String, enum: ['lose', 'maintain', 'gain'] },
+    },
     tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }

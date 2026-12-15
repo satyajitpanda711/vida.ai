@@ -24,6 +24,15 @@ export async function PATCH(req: NextRequest) {
     if (parsed.dietaryPreferences !== undefined) {
       user.dietaryPreferences = parsed.dietaryPreferences;
     }
+    if (parsed.dailyWaterGoalMl !== undefined) {
+      user.dailyWaterGoalMl = parsed.dailyWaterGoalMl;
+    }
+    if (parsed.biometrics !== undefined) {
+      user.biometrics = {
+        ...(user.biometrics ?? {}),
+        ...parsed.biometrics,
+      };
+    }
 
     await user.save();
     return jsonOk({ user: sanitizeUser(user) });

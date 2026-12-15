@@ -2,10 +2,16 @@ import Groq from 'groq-sdk';
 import {
   AIAnalysisSchema,
   AlternativesRankingSchema,
+  IngredientInsightSchema,
+  MealEstimateSchema,
+  NutritionLabelParseSchema,
   PersonalInsightsSchema,
   type AIAnalysis,
   type AlternativesRanking,
+  type IngredientInsight,
+  type MealEstimate,
   type NutrientProfile,
+  type NutritionLabelParse,
   type PersonalInsights,
 } from '@/lib/schemas';
 import type { AlternativeCandidate } from '@/lib/openfoodfacts';
@@ -88,6 +94,16 @@ Analyze the provided packaged food product and return ONLY a valid JSON object m
   "flaggedIngredients": [
     { "ingredient": string, "concern": string, "severity": "low" | "medium" | "high" }
   ],
+  "ingredientBreakdown": [
+    {
+      "name": string (key ingredient from the list),
+      "role": string (e.g. "Sweetener", "Emulsifier", "Base Grain", "Preservative", "Healthy Fat"),
+      "explanation": string (plain-English explanation of what it is and what it does in the body),
+      "impact": "positive" | "neutral" | "caution"
+    }
+  ] (up to 10 key ingredients),
+  "processingLevel": string (clear explanation of NOVA/processing level and nutritional impact),
+  "whoShouldLimit": string (who should be mindful or limit this product, e.g. blood sugar/sodium sensitivity),
   "dietaryTags": string[] (e.g. "high-sugar", "ultra-processed", "high-fiber", "gluten-free-likely"),
   "recommendedFrequency": string (e.g. "Daily staple", "Occasional treat", "Limit to once a week")
 }
@@ -197,5 +213,97 @@ Return ONLY a valid JSON object matching:
     systemPrompt,
     JSON.stringify(reportContext),
     PersonalInsightsSchema
+  );
+}
+
+/**
+ * Generates a detailed plain-English AI explanation for a single food ingredient.
+ */
+export async function explainIngredientWithGroq(input: {
+  ingredient: string;
+  productName?: string;
+  ingredientsText?: string;
+}): Promise<IngredientInsight> {
+  const systemPrompt = `You are VIDA AI, a food scientist and clinical nutritionist.
+Explain the requested food ingredient in clear, objective, plain English.
+Return ONLY a valid JSON object matching:
+{
+  "ingredient": string,
+  "category": string (e.g. "Sweetener", "Emulsifier", "Preservative", "Whole Grain", "Vegetable Oil", "Flavoring"),
+  "healthImpact": "positive" | "neutral" | "caution" | "limit",
+  "whatItIs": string (10-500 chars),
+  "whatItDoesInFood": string (10-400 chars),
+  "bodyEffects": string (10-500 chars: digestion, blood sugar, cardiovascular or metabolic effects),
+  "whoShouldAvoid": string (up to 300 chars: allergies, intolerances, or health conditions),
+  "dailyGuidance": string (10-350 chars: practical takeaway)
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    IngredientInsightSchema
+  );
+}
+
+/**
+ * Estimates calories and macronutrients for natural-language home-cooked or gym meals.
+ */
+export async function estimateMealWithGroq(input: {
+  description: string;
+  mealType?: string;
+}): Promise<MealEstimate> {
+  const systemPrompt = `You are VIDA AI, an expert clinical nutritionist specializing in Indian home-cooked foods, regional dishes, and gym/fitness nutrition.
+Estimate the calories and macronutrients for the user's described meal and portion.
+Return ONLY a valid JSON object matching:
+{
+  "mealTitle": string (clean concise title, e.g. "Paneer Bhurji & 2 Rotis"),
+  "portionLabel": string (e.g. "1 bowl + 2 rotis", "200 ml", "150 g"),
+  "confidence": "high" | "medium" | "low",
+  "assumptions": string (5-400 chars explaining portion & cooking oil/milk assumptions),
+  "nutrients": {
+    "calories": number (>= 0),
+    "protein": number (grams >= 0),
+    "carbs": number (grams >= 0),
+    "sugar": number (grams >= 0),
+    "fat": number (grams >= 0),
+    "fiber": number (grams >= 0),
+    "sodiumMg": number (mg >= 0)
+  }
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    MealEstimateSchema
+  );
+}
+
+/**
+ * Parses raw OCR or pasted nutrition facts label text into structured macros.
+ */
+export async function parseNutritionLabelWithGroq(input: {
+  rawText: string;
+  productNameHint?: string;
+}): Promise<NutritionLabelParse> {
+  const systemPrompt = `You are VIDA AI. Extract nutrition facts from the provided raw OCR or pasted label text.
+Return ONLY a valid JSON object matching:
+{
+  "productName": string (use hint if provided, else infer from text or "Packaged Food"),
+  "servingSize": string (e.g. "30 g", "100 g", "1 pack"),
+  "nutrients": {
+    "calories": number | null (kcal),
+    "protein": number | null (g),
+    "carbs": number | null (g),
+    "sugar": number | null (g),
+    "fat": number | null (g),
+    "fiber": number | null (g),
+    "sodiumMg": number | null (mg; convert salt g * 400 if only salt is listed)
+  }
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    NutritionLabelParseSchema
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import { Product } from '@/models/Product';
 import { fetchProductFromOFF } from '@/lib/openfoodfacts';
+import { fetchProductFromIFCT, isIFCTBarcode } from '@/lib/ifct';
 import { analyzeProductWithGroq } from '@/lib/groq';
 import { AIAnalysisSchema } from '@/lib/schemas';
 import { requireAuthUser } from '@/lib/auth';
@@ -22,12 +23,14 @@ export async function POST(
     let product = await Product.findOne({ barcode: cleanBarcode });
 
     if (!product) {
-      const offData = await fetchProductFromOFF(cleanBarcode);
-      if (!offData) {
+      const sourceData = isIFCTBarcode(cleanBarcode)
+        ? await fetchProductFromIFCT(cleanBarcode)
+        : await fetchProductFromOFF(cleanBarcode);
+      if (!sourceData) {
         return jsonError(`Product with barcode "${cleanBarcode}" not found`, 404);
       }
       product = await Product.create({
-        ...offData,
+        ...sourceData,
         fetchedAt: new Date(),
       });
     }

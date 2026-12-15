@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import { Product } from '@/models/Product';
 import { fetchProductFromOFF } from '@/lib/openfoodfacts';
+import { fetchProductFromIFCT, isIFCTBarcode } from '@/lib/ifct';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
 
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -28,8 +29,10 @@ export async function GET(
       Date.now() - new Date(product.fetchedAt).getTime() > CACHE_TTL_MS;
 
     if (isStale) {
-      const offData = await fetchProductFromOFF(cleanBarcode);
-      if (!offData) {
+      const sourceData = isIFCTBarcode(cleanBarcode)
+        ? await fetchProductFromIFCT(cleanBarcode)
+        : await fetchProductFromOFF(cleanBarcode);
+      if (!sourceData) {
         return jsonError(`Product with barcode "${cleanBarcode}" not found`, 404);
       }
 
@@ -37,7 +40,7 @@ export async function GET(
         { barcode: cleanBarcode },
         {
           $set: {
-            ...offData,
+            ...sourceData,
             fetchedAt: new Date(),
           },
         },

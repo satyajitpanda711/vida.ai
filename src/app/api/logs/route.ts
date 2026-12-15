@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/mongodb';
 import { FoodLog } from '@/models/FoodLog';
 import { Product } from '@/models/Product';
 import { fetchProductFromOFF } from '@/lib/openfoodfacts';
+import { fetchProductFromIFCT, isIFCTBarcode } from '@/lib/ifct';
 import { requireAuthUser } from '@/lib/auth';
 import { CreateFoodLogSchema, type NutrientProfile } from '@/lib/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
@@ -132,11 +133,13 @@ export async function POST(req: NextRequest) {
     if (barcode) {
       let product = await Product.findOne({ barcode });
       if (!product) {
-        const offData = await fetchProductFromOFF(barcode);
-        if (!offData) {
+        const sourceData = isIFCTBarcode(barcode)
+          ? await fetchProductFromIFCT(barcode)
+          : await fetchProductFromOFF(barcode);
+        if (!sourceData) {
           return jsonError(`Product with barcode "${barcode}" not found`, 404);
         }
-        product = await Product.create({ ...offData, fetchedAt: new Date() });
+        product = await Product.create({ ...sourceData, fetchedAt: new Date() });
       }
 
       productName = productName || product.name;
