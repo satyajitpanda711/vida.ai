@@ -174,6 +174,70 @@ export const NutritionLabelParseSchema = z.object({
 
 export type NutritionLabelParse = z.infer<typeof NutritionLabelParseSchema>;
 
+/**
+ * AI Meal Planner & Grocery List output validated with Zod.
+ */
+export const MealPlanSchema = z.object({
+  planTitle: z.string().min(1).max(160),
+  dailyTargetSummary: z.string().min(5).max(300),
+  days: z
+    .array(
+      z.object({
+        dayNumber: z.number().int().min(1).max(7),
+        dayLabel: z.string().min(1).max(60),
+        totalCalories: z.number().nonnegative(),
+        totalProtein: z.number().nonnegative(),
+        meals: z.object({
+          breakfast: z.object({
+            name: z.string().min(1),
+            portion: z.string().min(1),
+            calories: z.number().nonnegative(),
+            protein: z.number().nonnegative(),
+            carbs: z.number().nonnegative(),
+            fat: z.number().nonnegative(),
+          }),
+          lunch: z.object({
+            name: z.string().min(1),
+            portion: z.string().min(1),
+            calories: z.number().nonnegative(),
+            protein: z.number().nonnegative(),
+            carbs: z.number().nonnegative(),
+            fat: z.number().nonnegative(),
+          }),
+          snack: z.object({
+            name: z.string().min(1),
+            portion: z.string().min(1),
+            calories: z.number().nonnegative(),
+            protein: z.number().nonnegative(),
+            carbs: z.number().nonnegative(),
+            fat: z.number().nonnegative(),
+          }),
+          dinner: z.object({
+            name: z.string().min(1),
+            portion: z.string().min(1),
+            calories: z.number().nonnegative(),
+            protein: z.number().nonnegative(),
+            carbs: z.number().nonnegative(),
+            fat: z.number().nonnegative(),
+          }),
+        }),
+      })
+    )
+    .min(1)
+    .max(7),
+  groceryList: z
+    .array(
+      z.object({
+        category: z.string().min(1),
+        items: z.array(z.string().min(1)).min(1),
+      })
+    )
+    .min(1)
+    .max(10),
+});
+
+export type MealPlan = z.infer<typeof MealPlanSchema>;
+
 // --- API Request Validation Schemas ---
 
 export const RegisterSchema = z.object({

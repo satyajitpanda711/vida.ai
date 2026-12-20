@@ -4,12 +4,14 @@ import {
   AlternativesRankingSchema,
   IngredientInsightSchema,
   MealEstimateSchema,
+  MealPlanSchema,
   NutritionLabelParseSchema,
   PersonalInsightsSchema,
   type AIAnalysis,
   type AlternativesRanking,
   type IngredientInsight,
   type MealEstimate,
+  type MealPlan,
   type NutrientProfile,
   type NutritionLabelParse,
   type PersonalInsights,
@@ -305,5 +307,51 @@ Return ONLY a valid JSON object matching:
     systemPrompt,
     JSON.stringify(input),
     NutritionLabelParseSchema
+  );
+}
+
+/**
+ * Generates a 1-day, 3-day, or 7-day personalized meal plan and grocery list.
+ * Understands user diet prompts in ANY language and always responds in clear English.
+ */
+export async function generateMealPlanWithGroq(input: {
+  days: number;
+  dietRequest: string;
+  dailyCalorieGoal: number;
+  macroGoals: { protein: number; carbs: number; fat: number };
+  dietaryPreferences: string[];
+}): Promise<MealPlan> {
+  const systemPrompt = `You are VIDA AI, an expert clinical and sports nutritionist.
+The user may write their "dietRequest" in ANY language (English, Hindi, Hinglish, Marathi, Tamil, Spanish, etc.).
+Understand their request fully regardless of input language, and ALWAYS write your entire JSON response in clear, natural ENGLISH.
+
+Generate a ${input.days}-day practical meal plan tailored to their daily calorie/macro goals, dietary preferences, and custom request, plus an organized grocery shopping list.
+Return ONLY a valid JSON object matching:
+{
+  "planTitle": string,
+  "dailyTargetSummary": string (e.g. "~2,000 kcal · 130g Protein per day"),
+  "days": [
+    {
+      "dayNumber": integer 1..${input.days},
+      "dayLabel": string (e.g. "Day 1"),
+      "totalCalories": number,
+      "totalProtein": number,
+      "meals": {
+        "breakfast": { "name": string, "portion": string, "calories": number, "protein": number, "carbs": number, "fat": number },
+        "lunch": { "name": string, "portion": string, "calories": number, "protein": number, "carbs": number, "fat": number },
+        "snack": { "name": string, "portion": string, "calories": number, "protein": number, "carbs": number, "fat": number },
+        "dinner": { "name": string, "portion": string, "calories": number, "protein": number, "carbs": number, "fat": number }
+      }
+    }
+  ],
+  "groceryList": [
+    { "category": string (e.g. "Proteins & Dairy", "Grains & Pulses", "Vegetables & Fruits", "Pantry & Spices"), "items": string[] }
+  ]
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    MealPlanSchema
   );
 }

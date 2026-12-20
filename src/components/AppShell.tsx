@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
+  ArrowLeftRight,
   ArrowRight,
   BarChart3,
   Bell,
   BookOpen,
+  CalendarDays,
   ChevronRight,
   Crown,
   Home,
@@ -24,6 +26,8 @@ import { useAuth } from '@/components/AuthProvider';
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: Home },
   { href: '/scan', label: 'Scan Product', icon: ScanBarcode },
+  { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
+  { href: '/planner', label: 'Meal Planner', icon: CalendarDays },
   { href: '/tracker', label: 'My Journal', icon: BookOpen },
   { href: '/reports', label: 'Reports', icon: BarChart3 },
   { href: '/profile', label: 'Profile', icon: User },
@@ -138,7 +142,7 @@ export function AppShell({
               </div>
               <div>
                 <div style={shellStyles.brandText}>Vida AI</div>
-                <div style={shellStyles.brandSub}>AI Nutritionist</div>
+                <div style={shellStyles.brandSub}>Your AI Nutritionist</div>
               </div>
             </Link>
 
