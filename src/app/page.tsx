@@ -94,6 +94,16 @@ export default function DashboardPage() {
   const [proteinNudge, setProteinNudge] = useState<string | null>(null);
   const [waterMl, setWaterMl] = useState(0);
   const [waterGoalMl, setWaterGoalMl] = useState(2500);
+  const [plannedDay, setPlannedDay] = useState<{
+    calories: number;
+    protein: number;
+  } | null>(null);
+  const [todayMess, setTodayMess] = useState<{
+    templateName: string;
+    dayName: string;
+    lunch: string[];
+    dinner: string[];
+  } | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -159,6 +169,47 @@ export default function DashboardPage() {
         setWaterGoalMl(res.data.goalMl);
       }
     });
+
+    void apiFetch<{
+      activePlan: {
+        days: Array<{ totalCalories: number; totalProtein: number }>;
+      } | null;
+    }>('/api/planner/save').then((res) => {
+      if (res.ok && res.data?.activePlan?.days?.[0]) {
+        setPlannedDay({
+          calories: Math.round(res.data.activePlan.days[0].totalCalories),
+          protein: Math.round(res.data.activePlan.days[0].totalProtein),
+        });
+      }
+    });
+
+    if (user.livingSetup === 'hostel_mess') {
+      void apiFetch<{
+        activeMenu: {
+          templateName: string;
+          days: Array<{
+            day: string;
+            lunch: string[];
+            dinner: string[];
+          }>;
+        } | null;
+      }>('/api/mess-menu').then((res) => {
+        if (res.ok && res.data?.activeMenu) {
+          const weekday = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+          const match =
+            res.data.activeMenu.days.find((d) => d.day === weekday) ??
+            res.data.activeMenu.days[0];
+          if (match) {
+            setTodayMess({
+              templateName: res.data.activeMenu.templateName,
+              dayName: match.day,
+              lunch: match.lunch,
+              dinner: match.dinner,
+            });
+          }
+        }
+      });
+    }
   }, [user, apiFetch]);
 
   async function quickAddWater() {
@@ -506,7 +557,39 @@ export default function DashboardPage() {
                 <span style={{ fontSize: 12.5 }}>{proteinNudge}</span>
               </div>
             )}
+            {plannedDay && (
+              <Link href="/planner" style={styles.pulsePill}>
+                <Target size={14} color="#2E6A38" />
+                <span>
+                  Planned: <strong>{plannedDay.calories} kcal</strong> ({plannedDay.protein}g P) ·
+                  Actual: <strong>{todayTotals.calories} kcal</strong> ({todayTotals.protein}g P)
+                </span>
+              </Link>
+            )}
           </motion.div>
+        )}
+
+        {/* Today's Mess Card for Hostel Mess Users */}
+        {user && todayMess && (
+          <motion.section variants={cardVariants} className="vida-card" style={styles.card}>
+            <div style={styles.cardHeaderRow}>
+              <h2 style={styles.cardTitle}>
+                Today&apos;s Mess · {todayMess.dayName} ({todayMess.templateName})
+              </h2>
+              <Link href="/planner" style={styles.viewDetailsLink}>
+                <span>Optimize Mess Plan</span>
+                <ArrowRight size={13} />
+              </Link>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 13 }}>
+              <div>
+                <strong>Lunch:</strong> {todayMess.lunch.join(', ') || '—'}
+              </div>
+              <div>
+                <strong>Dinner:</strong> {todayMess.dinner.join(', ') || '—'}
+              </div>
+            </div>
+          </motion.section>
         )}
 
         {/* Bottom Banner: Your Health Journey */}

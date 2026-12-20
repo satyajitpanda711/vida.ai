@@ -181,6 +181,9 @@ export async function POST(req: NextRequest) {
       servings: parsed.servings,
       basis: parsed.basis,
       gramsConsumed: parsed.gramsConsumed ?? null,
+      dataSource:
+        parsed.dataSource ?? (barcode ? 'database_derived' : 'manual'),
+      confidence: parsed.confidence ?? null,
       nutrientSnapshot,
       sourceReferenceSnapshot,
       loggedAt: parsed.loggedAt ? new Date(parsed.loggedAt) : new Date(),

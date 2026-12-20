@@ -553,6 +553,43 @@ function ProductDetailContent() {
                         </div>
                       </div>
 
+                      {/* Deterministic Score Breakdown */}
+                      {product.aiAnalysis.scoreBreakdown &&
+                        product.aiAnalysis.scoreBreakdown.length > 0 && (
+                          <div>
+                            <h4 style={styles.subHeading}>
+                              Scientific Score Breakdown (Auditable)
+                            </h4>
+                            <div style={styles.scorePillsRow}>
+                              {product.aiAnalysis.scoreBreakdown.map((item, idx) => (
+                                <span
+                                  key={idx}
+                                  title={item.detail}
+                                  style={{
+                                    ...styles.scoreFactorPill,
+                                    background:
+                                      idx === 0
+                                        ? '#FAF8F3'
+                                        : item.points > 0
+                                          ? 'var(--accent-green-soft)'
+                                          : 'var(--accent-red-soft)',
+                                    color:
+                                      idx === 0
+                                        ? '#18181B'
+                                        : item.points > 0
+                                          ? '#166534'
+                                          : '#B91C1C',
+                                  }}
+                                >
+                                  {idx === 0
+                                    ? `${item.factor}: ${item.points}`
+                                    : `${item.points > 0 ? `+${item.points}` : item.points} ${item.factor}`}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                       {/* Macro Quality Breakdown */}
                       {product.aiAnalysis.macroQuality && (
                         <div style={styles.macroQualityGrid}>
@@ -1565,5 +1602,17 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12.5,
     color: '#52525B',
     lineHeight: 1.45,
+  },
+  scorePillsRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  scoreFactorPill: {
+    fontSize: 12,
+    fontWeight: 600,
+    padding: '5px 11px',
+    borderRadius: 999,
+    border: '1px solid var(--border-warm)',
   },
 };

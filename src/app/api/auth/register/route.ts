@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
       ...(parsed.dailyWaterGoalMl !== undefined
         ? { dailyWaterGoalMl: parsed.dailyWaterGoalMl }
         : {}),
+      ...(parsed.livingSetup ? { livingSetup: parsed.livingSetup } : {}),
       ...(parsed.biometrics ? { biometrics: parsed.biometrics } : {}),
     });
 

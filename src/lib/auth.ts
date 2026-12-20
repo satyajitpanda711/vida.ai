@@ -199,6 +199,7 @@ export function sanitizeUser(user: IUser) {
     macroGoals: user.macroGoals,
     dietaryPreferences: user.dietaryPreferences,
     dailyWaterGoalMl: user.dailyWaterGoalMl ?? 2500,
+    livingSetup: user.livingSetup ?? 'home_kitchen',
     biometrics: user.biometrics ?? null,
     createdAt: user.createdAt,
   };

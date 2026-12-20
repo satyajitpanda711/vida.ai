@@ -41,6 +41,8 @@ interface FoodLogEntry {
   brand: string;
   mealType: MealType;
   servings: number;
+  dataSource?: 'measured_label' | 'database_derived' | 'ai_estimated' | 'manual';
+  confidence?: 'high' | 'medium' | 'low' | null;
   nutrientSnapshot: {
     calories: number | null;
     protein: number | null;
@@ -181,6 +183,9 @@ export default function TrackerPage() {
   const [estimating, setEstimating] = useState(false);
   const [aiAssumptions, setAiAssumptions] = useState<string | null>(null);
   const [aiConfidence, setAiConfidence] = useState<string | null>(null);
+  const [baseEstimate, setBaseEstimate] = useState<MealEstimate['nutrients'] | null>(null);
+  const [portionMult, setPortionMult] = useState<number>(1);
+  const [oilTbsp, setOilTbsp] = useState<number>(0);
   const [ocrText, setOcrText] = useState('');
   const [ocrProcessing, setOcrProcessing] = useState(false);
 
@@ -453,6 +458,9 @@ export default function TrackerPage() {
     }
 
     const est = res.data.estimate;
+    setBaseEstimate(est.nutrients);
+    setPortionMult(1);
+    setOilTbsp(0);
     setCustomName(est.mealTitle);
     setPortionLabel(est.portionLabel);
     setCustomCalories(Math.round(est.nutrients.calories));
@@ -464,6 +472,22 @@ export default function TrackerPage() {
     setCustomSodiumMg(Math.round(est.nutrients.sodiumMg));
     setAiAssumptions(est.assumptions);
     setAiConfidence(est.confidence);
+  }
+
+  function applyEstimateAdjustments(nextPortion: number, nextOilTbsp: number) {
+    setPortionMult(nextPortion);
+    setOilTbsp(nextOilTbsp);
+    if (!baseEstimate) return;
+    // 1 tbsp cooking oil/ghee ≈ 120 kcal & 13.5g fat
+    const oilKcal = nextOilTbsp * 120;
+    const oilFat = nextOilTbsp * 13.5;
+    setCustomCalories(Math.round(baseEstimate.calories * nextPortion + oilKcal));
+    setCustomProtein(Math.round(baseEstimate.protein * nextPortion * 10) / 10);
+    setCustomCarbs(Math.round(baseEstimate.carbs * nextPortion * 10) / 10);
+    setCustomSugar(Math.round(baseEstimate.sugar * nextPortion * 10) / 10);
+    setCustomFat(Math.round((baseEstimate.fat * nextPortion + oilFat) * 10) / 10);
+    setCustomFiber(Math.round(baseEstimate.fiber * nextPortion * 10) / 10);
+    setCustomSodiumMg(Math.round(baseEstimate.sodiumMg * nextPortion));
   }
 
   async function handleCreateCombo(e: React.FormEvent) {
@@ -580,6 +604,16 @@ export default function TrackerPage() {
             mealType,
             servings,
             loggedAt: `${selectedDate}T12:00:00.000Z`,
+            dataSource:
+              mode === 'ai'
+                ? 'ai_estimated'
+                : mode === 'ocr'
+                  ? 'measured_label'
+                  : 'manual',
+            confidence:
+              mode === 'ai' && (aiConfidence === 'high' || aiConfidence === 'medium' || aiConfidence === 'low')
+                ? aiConfidence
+                : null,
             nutrients: nutrientsPayload,
           };
 
@@ -880,6 +914,49 @@ export default function TrackerPage() {
                           <strong>AI Estimate ({aiConfidence}):</strong> {aiAssumptions}
                         </div>
                       )}
+                      {baseEstimate && (
+                        <div style={styles.adjustGrid}>
+                          <div style={styles.adjustGroup}>
+                            <span style={styles.adjustLabel}>Portion:</span>
+                            {[0.5, 1, 1.5, 2].map((mult) => (
+                              <button
+                                key={mult}
+                                type="button"
+                                onClick={() => applyEstimateAdjustments(mult, oilTbsp)}
+                                style={{
+                                  ...styles.adjustPill,
+                                  background: portionMult === mult ? '#1E462B' : '#FFFFFF',
+                                  color: portionMult === mult ? '#FFFFFF' : '#18181B',
+                                }}
+                              >
+                                {mult}x
+                              </button>
+                            ))}
+                          </div>
+                          <div style={styles.adjustGroup}>
+                            <span style={styles.adjustLabel}>Extra Oil/Ghee:</span>
+                            {[
+                              { label: 'None', val: 0 },
+                              { label: '+1 tsp', val: 0.33 },
+                              { label: '+1 tbsp', val: 1 },
+                              { label: '+2 tbsp', val: 2 },
+                            ].map((oil) => (
+                              <button
+                                key={oil.label}
+                                type="button"
+                                onClick={() => applyEstimateAdjustments(portionMult, oil.val)}
+                                style={{
+                                  ...styles.adjustPill,
+                                  background: oilTbsp === oil.val ? '#1E462B' : '#FFFFFF',
+                                  color: oilTbsp === oil.val ? '#FFFFFF' : '#18181B',
+                                }}
+                              >
+                                {oil.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </form>
                   )}
 
@@ -1132,6 +1209,17 @@ export default function TrackerPage() {
                                   <span style={{ fontWeight: 600, fontSize: 13 }}>
                                     {entry.productName}
                                   </span>
+                                  {entry.dataSource && (
+                                    <span style={styles.sourcePill}>
+                                      {entry.dataSource === 'database_derived'
+                                        ? 'DB'
+                                        : entry.dataSource === 'measured_label'
+                                          ? 'Label'
+                                          : entry.dataSource === 'ai_estimated'
+                                            ? `AI${entry.confidence ? ` · ${entry.confidence}` : ''}`
+                                            : 'Manual'}
+                                    </span>
+                                  )}
                                   <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                                     {Math.round(entry.nutrientSnapshot.calories ?? 0)} kcal
                                     {entry.nutrientSnapshot.protein !== null
@@ -1997,5 +2085,40 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11.5,
     fontWeight: 600,
     color: '#52525B',
+  },
+  adjustGrid: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    paddingTop: 4,
+  },
+  adjustGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  adjustLabel: {
+    fontSize: 12,
+    fontWeight: 700,
+    color: '#1E462B',
+    marginRight: 4,
+  },
+  adjustPill: {
+    border: '1px solid #CFE3C6',
+    borderRadius: 999,
+    padding: '4px 10px',
+    fontSize: 11.5,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  sourcePill: {
+    fontSize: 10.5,
+    fontWeight: 600,
+    padding: '2px 7px',
+    borderRadius: 999,
+    background: '#EEF6E8',
+    color: '#2E6A38',
+    border: '1px solid #CFE3C6',
   },
 };

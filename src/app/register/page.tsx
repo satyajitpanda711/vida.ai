@@ -47,6 +47,9 @@ export default function RegisterPage() {
     'sedentary' | 'light' | 'moderate' | 'active'
   >('moderate');
   const [fitnessGoal, setFitnessGoal] = useState<'lose' | 'maintain' | 'gain'>('lose');
+  const [livingSetup, setLivingSetup] = useState<
+    'hostel_mess' | 'hostel_self' | 'home_kitchen'
+  >('home_kitchen');
   const [dietaryPreferences, setDietaryPreferences] = useState<string[]>([]);
 
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +112,7 @@ export default function RegisterPage() {
           fat: recommendedTargets.fat,
         },
         dietaryPreferences,
+        livingSetup,
         biometrics: {
           age,
           gender,
@@ -313,6 +317,23 @@ export default function RegisterPage() {
                 </select>
               </label>
             </div>
+
+            <label style={styles.label}>
+              Living / Cooking Setup
+              <select
+                value={livingSetup}
+                onChange={(e) =>
+                  setLivingSetup(
+                    e.target.value as 'hostel_mess' | 'hostel_self' | 'home_kitchen'
+                  )
+                }
+                style={styles.selectBox}
+              >
+                <option value="home_kitchen">Home / Family Kitchen</option>
+                <option value="hostel_mess">Hostel / PG (Mess Menu)</option>
+                <option value="hostel_self">Hostel / PG (Self-Cooked / Tiffin)</option>
+              </select>
+            </label>
 
             {/* Live Target Preview */}
             <div style={styles.targetPreview}>

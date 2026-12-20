@@ -12,6 +12,8 @@ export interface IFoodLog extends Document {
   servings: number;
   basis: 'perServing' | 'per100g';
   gramsConsumed: number | null;
+  dataSource: 'measured_label' | 'database_derived' | 'ai_estimated' | 'manual';
+  confidence: 'high' | 'medium' | 'low' | null;
   /**
    * Immutable snapshot of total nutrients consumed for this log entry at the time of logging.
    * Prevents historical calorie/macro reports from changing if product data is later refreshed.
@@ -58,6 +60,16 @@ const FoodLogSchema = new Schema<IFoodLog>(
     servings: { type: Number, required: true, min: 0.01 },
     basis: { type: String, enum: ['perServing', 'per100g'], default: 'perServing' },
     gramsConsumed: { type: Number, default: null },
+    dataSource: {
+      type: String,
+      enum: ['measured_label', 'database_derived', 'ai_estimated', 'manual'],
+      default: 'manual',
+    },
+    confidence: {
+      type: String,
+      enum: ['high', 'medium', 'low'],
+      default: null,
+    },
     nutrientSnapshot: { type: NutrientSnapshotSubSchema, required: true },
     sourceReferenceSnapshot: {
       servingSize: { type: String, default: null },

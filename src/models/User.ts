@@ -12,6 +12,7 @@ export interface IUser extends Document {
   };
   dietaryPreferences: string[];
   dailyWaterGoalMl: number;
+  livingSetup: 'hostel_mess' | 'hostel_self' | 'home_kitchen';
   biometrics?: {
     age?: number;
     gender?: 'male' | 'female';
@@ -38,6 +39,11 @@ const UserSchema = new Schema<IUser>(
     },
     dietaryPreferences: { type: [String], default: [] },
     dailyWaterGoalMl: { type: Number, default: 2500, min: 500, max: 10000 },
+    livingSetup: {
+      type: String,
+      enum: ['hostel_mess', 'hostel_self', 'home_kitchen'],
+      default: 'home_kitchen',
+    },
     biometrics: {
       age: { type: Number },
       gender: { type: String, enum: ['male', 'female'] },

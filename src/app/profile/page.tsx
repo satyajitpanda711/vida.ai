@@ -74,6 +74,9 @@ export default function ProfilePage() {
     'sedentary' | 'light' | 'moderate' | 'active'
   >('moderate');
   const [fitnessGoal, setFitnessGoal] = useState<'lose' | 'maintain' | 'gain'>('lose');
+  const [livingSetup, setLivingSetup] = useState<
+    'hostel_mess' | 'hostel_self' | 'home_kitchen'
+  >('home_kitchen');
   const [weightHistory, setWeightHistory] = useState<
     Array<{ _id: string; weightKg: number; loggedAt: string }>
   >([]);
@@ -91,6 +94,7 @@ export default function ProfilePage() {
       setFat(user.macroGoals.fat);
       setDietaryPreferences(user.dietaryPreferences || []);
       setDailyWaterGoalMl(user.dailyWaterGoalMl ?? 2500);
+      if (user.livingSetup) setLivingSetup(user.livingSetup);
       if (user.biometrics) {
         if (user.biometrics.age) setAge(user.biometrics.age);
         if (user.biometrics.gender) setGender(user.biometrics.gender);
@@ -159,6 +163,7 @@ export default function ProfilePage() {
         macroGoals: { protein, carbs, fat },
         dietaryPreferences,
         dailyWaterGoalMl,
+        livingSetup,
         biometrics: {
           age,
           gender,
@@ -705,6 +710,22 @@ export default function ProfilePage() {
                     value={weightKg}
                     onChange={(e) => setWeightKg(Number(e.target.value))}
                   />
+                </label>
+                <label style={styles.label}>
+                  Living / Cooking Setup
+                  <select
+                    style={styles.input}
+                    value={livingSetup}
+                    onChange={(e) =>
+                      setLivingSetup(
+                        e.target.value as 'hostel_mess' | 'hostel_self' | 'home_kitchen'
+                      )
+                    }
+                  >
+                    <option value="home_kitchen">Home / Family Kitchen</option>
+                    <option value="hostel_mess">Hostel / PG (Mess Menu)</option>
+                    <option value="hostel_self">Hostel / PG (Self-Cooked / Tiffin)</option>
+                  </select>
                 </label>
               </div>
               <button type="submit" disabled={saving} style={{ ...styles.primaryBtn, marginTop: 18 }}>

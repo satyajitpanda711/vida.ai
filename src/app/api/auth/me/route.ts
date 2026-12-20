@@ -27,6 +27,9 @@ export async function PATCH(req: NextRequest) {
     if (parsed.dailyWaterGoalMl !== undefined) {
       user.dailyWaterGoalMl = parsed.dailyWaterGoalMl;
     }
+    if (parsed.livingSetup !== undefined) {
+      user.livingSetup = parsed.livingSetup;
+    }
     if (parsed.biometrics !== undefined) {
       user.biometrics = {
         ...(user.biometrics ?? {}),

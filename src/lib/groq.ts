@@ -2,20 +2,25 @@ import Groq from 'groq-sdk';
 import {
   AIAnalysisSchema,
   AlternativesRankingSchema,
+  AssistantReplySchema,
   IngredientInsightSchema,
   MealEstimateSchema,
   MealPlanSchema,
+  MessMenuExtractSchema,
   NutritionLabelParseSchema,
   PersonalInsightsSchema,
   type AIAnalysis,
   type AlternativesRanking,
+  type AssistantReply,
   type IngredientInsight,
   type MealEstimate,
   type MealPlan,
+  type MessMenuExtract,
   type NutrientProfile,
   type NutritionLabelParse,
   type PersonalInsights,
 } from '@/lib/schemas';
+import { computeDeterministicHealthScore } from '@/lib/scoring';
 import type { AlternativeCandidate } from '@/lib/openfoodfacts';
 
 function getGroqClient(): Groq {
@@ -30,31 +35,70 @@ function getGroqModel(): string {
   return process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 }
 
+function extractJsonText(raw: string): string {
+  const trimmed = raw.trim();
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch?.[1]) {
+    return fenceMatch[1].trim();
+  }
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
 async function runStructuredJsonPrompt<T>(
   systemPrompt: string,
   userPrompt: string,
   schema: { parse: (data: unknown) => T }
 ): Promise<T> {
   const groq = getGroqClient();
+  const model = getGroqModel();
 
-  const completion = await groq.chat.completions.create({
-    model: getGroqModel(),
-    temperature: 0.2,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-  });
+  let rawContent: string | null | undefined;
 
-  const rawContent = completion.choices[0]?.message?.content;
+  try {
+    const completion = await groq.chat.completions.create({
+      model,
+      temperature: 0.2,
+      max_completion_tokens: 4096,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+    rawContent = completion.choices[0]?.message?.content;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes('json_validate_failed') && !msg.includes('400')) {
+      throw err;
+    }
+    // Fallback without strict response_format when reasoning models fail json_validate_failed
+    const fallbackCompletion = await groq.chat.completions.create({
+      model,
+      temperature: 0.2,
+      max_completion_tokens: 4096,
+      messages: [
+        {
+          role: 'system',
+          content: `${systemPrompt}\n\nCRITICAL: Output ONLY a raw valid JSON object with no markdown fences or extra commentary.`,
+        },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+    rawContent = fallbackCompletion.choices[0]?.message?.content;
+  }
+
   if (!rawContent) {
     throw new Error('Groq API returned an empty response.');
   }
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawContent);
+    parsedJson = JSON.parse(extractJsonText(rawContent));
   } catch {
     throw new Error('Groq API returned invalid JSON.');
   }
@@ -111,6 +155,12 @@ Analyze the provided packaged food product and return ONLY a valid JSON object m
 }
 Be evidence-based, objective, and never invent ingredients or nutrients not present in the input.`;
 
+  const deterministic = computeDeterministicHealthScore({
+    nutriScore: product.nutriScore,
+    novaGroup: product.novaGroup,
+    per100g: product.nutrients.per100g,
+  });
+
   const userPrompt = JSON.stringify({
     name: product.name,
     brand: product.brand,
@@ -121,9 +171,24 @@ Be evidence-based, objective, and never invent ingredients or nutrients not pres
     nutrientsPer100g: product.nutrients.per100g,
     nutrientsPerServing: product.nutrients.perServing,
     ingredientsText: product.ingredientsText || 'Not listed',
+    deterministicHealthScore: deterministic.score,
+    deterministicVerdict: deterministic.verdict,
+    scoreBreakdown: deterministic.breakdown,
   });
 
-  return runStructuredJsonPrompt(systemPrompt, userPrompt, AIAnalysisSchema);
+  const aiResult = await runStructuredJsonPrompt(
+    systemPrompt,
+    userPrompt,
+    AIAnalysisSchema
+  );
+
+  // Enforce deterministic score & verdict so scoring is 100% auditable
+  return {
+    ...aiResult,
+    healthScore: deterministic.score,
+    verdict: deterministic.verdict,
+    scoreBreakdown: deterministic.breakdown,
+  };
 }
 
 /**
@@ -320,16 +385,31 @@ export async function generateMealPlanWithGroq(input: {
   dailyCalorieGoal: number;
   macroGoals: { protein: number; carbs: number; fat: number };
   dietaryPreferences: string[];
+  selectedMeals?: Array<'breakfast' | 'lunch' | 'snack' | 'dinner'>;
+  livingSetup?: 'hostel_mess' | 'hostel_self' | 'home_kitchen';
+  messMenuDays?: MessMenuExtract['days'];
 }): Promise<MealPlan> {
+  const mealsToPlan = input.selectedMeals?.length
+    ? input.selectedMeals.join(', ')
+    : 'breakfast, lunch, snack, dinner';
+
+  const messInstructions =
+    input.livingSetup === 'hostel_mess' && input.messMenuDays?.length
+      ? `The user lives in a HOSTEL MESS. Prioritize foods from their provided "messMenuDays" for each day. Where the mess meal is low in protein, add budget-friendly hostel add-ons (e.g., boiled eggs, curd/dahi, roasted chana, paneer, or whey) and note them clearly in portion/name.`
+      : `Living setup: ${input.livingSetup ?? 'home_kitchen'}.`;
+
   const systemPrompt = `You are VIDA AI, an expert clinical and sports nutritionist.
 The user may write their "dietRequest" in ANY language (English, Hindi, Hinglish, Marathi, Tamil, Spanish, etc.).
 Understand their request fully regardless of input language, and ALWAYS write your entire JSON response in clear, natural ENGLISH.
 
-Generate a ${input.days}-day practical meal plan tailored to their daily calorie/macro goals, dietary preferences, and custom request, plus an organized grocery shopping list.
+${messInstructions}
+Focus on planning these meals: ${mealsToPlan}. (For any unselected meal slot, still include a lightweight "Not planned (0 kcal)" placeholder with 0 calories/macros.)
+Be realistic about how close the plan gets to their targets (${input.dailyCalorieGoal} kcal, ${input.macroGoals.protein}g P, ${input.macroGoals.carbs}g C, ${input.macroGoals.fat}g F) and state it in dailyTargetSummary.
+
 Return ONLY a valid JSON object matching:
 {
   "planTitle": string,
-  "dailyTargetSummary": string (e.g. "~2,000 kcal · 130g Protein per day"),
+  "dailyTargetSummary": string,
   "days": [
     {
       "dayNumber": integer 1..${input.days},
@@ -345,7 +425,7 @@ Return ONLY a valid JSON object matching:
     }
   ],
   "groceryList": [
-    { "category": string (e.g. "Proteins & Dairy", "Grains & Pulses", "Vegetables & Fruits", "Pantry & Spices"), "items": string[] }
+    { "category": string, "items": string[] }
   ]
 }`;
 
@@ -353,5 +433,111 @@ Return ONLY a valid JSON object matching:
     systemPrompt,
     JSON.stringify(input),
     MealPlanSchema
+  );
+}
+
+/**
+ * Extracts raw mess menu text (PDF, Excel, CSV, or OCR) into a structured Monday-Sunday schedule.
+ */
+export async function parseMessMenuWithGroq(rawText: string): Promise<MessMenuExtract> {
+  const systemPrompt = `You are VIDA AI. Extract the provided weekly hostel/PG mess menu text into a structured Monday-to-Sunday schedule.
+Return ONLY a valid JSON object matching:
+{
+  "days": [
+    {
+      "day": "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday",
+      "breakfast": string[],
+      "lunch": string[],
+      "snacks": string[],
+      "dinner": string[]
+    }
+  ]
+}
+Include all 7 days if present (or as many days as found). Keep dish names concise and clean.`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    rawText.slice(0, 12000),
+    MessMenuExtractSchema
+  );
+}
+
+/**
+ * Context-aware Nutrition Companion grounded in live food logs, remaining macros,
+ * Nutrition Memory (staples & 7-day habits), and IFCT 2017 candidates.
+ */
+export async function askNutritionCompanionWithGroq(input: {
+  question: string;
+  remainingBudget: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+  };
+  dietaryPreferences: string[];
+  nutritionMemory: {
+    topStaples: Array<{ name: string; portionLabel: string; calories: number | null; protein: number | null }>;
+    frequentFoods7d: string[];
+    skippedMealsHint: string;
+  };
+  ifctCandidates: Array<{ name: string; caloriesPer100g: number | null }>;
+  knowledgeContext?: string;
+}): Promise<AssistantReply> {
+  const systemPrompt = `You are VIDA AI, a personalized nutrition companion.
+You have the user's ACTUAL remaining calorie & macro budget for today, their Nutrition Memory (saved staples & 7-day habits), dietary preferences, and grounded IFCT food candidates.
+Recommend practical meals that fit within their remaining budget and dietary preferences, and explain clearly WHY each fits.
+Return ONLY a valid JSON object matching:
+{
+  "answer": string (10-1200 chars, friendly & actionable coaching reply referencing their exact remaining budget),
+  "recommendations": [
+    {
+      "name": string,
+      "portion": string,
+      "mealType": "breakfast" | "lunch" | "dinner" | "snack",
+      "calories": number,
+      "protein": number,
+      "carbs": number,
+      "fat": number,
+      "whyItFits": string
+    }
+  ] (up to 4 concrete meal options)
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    AssistantReplySchema
+  );
+}
+
+const SingleMealSchema = MealPlanSchema.shape.days.element.shape.meals.shape.breakfast;
+
+/**
+ * Regenerates or substitutes a single meal slot without rewriting the entire plan.
+ */
+export async function regenerateSingleMealWithGroq(input: {
+  mealType: 'breakfast' | 'lunch' | 'snack' | 'dinner';
+  currentMealName: string;
+  targetCalories: number;
+  targetProtein: number;
+  dietaryPreferences: string[];
+  livingSetup: string;
+  reason?: string;
+}) {
+  const systemPrompt = `You are VIDA AI. Generate ONE replacement meal for the requested meal slot that fits the calorie/protein targets, dietary preferences, and living setup.
+Return ONLY a valid JSON object matching:
+{
+  "name": string,
+  "portion": string,
+  "calories": number,
+  "protein": number,
+  "carbs": number,
+  "fat": number
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    SingleMealSchema
   );
 }

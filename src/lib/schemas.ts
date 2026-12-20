@@ -50,6 +50,15 @@ export const AIAnalysisSchema = z.object({
     .optional(),
   processingLevel: z.string().min(1).optional(),
   whoShouldLimit: z.string().min(1).optional(),
+  scoreBreakdown: z
+    .array(
+      z.object({
+        factor: z.string().min(1),
+        points: z.number(),
+        detail: z.string().min(1),
+      })
+    )
+    .optional(),
   dietaryTags: z.array(z.string().min(1)).max(12),
   recommendedFrequency: z.string().min(1),
 });
@@ -238,6 +247,54 @@ export const MealPlanSchema = z.object({
 
 export type MealPlan = z.infer<typeof MealPlanSchema>;
 
+/**
+ * Context-Aware Nutrition Companion response validated with Zod.
+ */
+export const AssistantReplySchema = z.object({
+  answer: z.string().min(10).max(1200),
+  recommendations: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(140),
+        portion: z.string().min(1).max(80),
+        mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+        calories: z.number().nonnegative(),
+        protein: z.number().nonnegative(),
+        carbs: z.number().nonnegative(),
+        fat: z.number().nonnegative(),
+        whyItFits: z.string().min(5).max(300),
+      })
+    )
+    .max(4),
+});
+
+export type AssistantReply = z.infer<typeof AssistantReplySchema>;
+
+export const MessMenuExtractSchema = z.object({
+  days: z
+    .array(
+      z.object({
+        day: z.enum([
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ]),
+        breakfast: z.array(z.string().min(1)).default([]),
+        lunch: z.array(z.string().min(1)).default([]),
+        snacks: z.array(z.string().min(1)).default([]),
+        dinner: z.array(z.string().min(1)).default([]),
+      })
+    )
+    .min(1)
+    .max(7),
+});
+
+export type MessMenuExtract = z.infer<typeof MessMenuExtractSchema>;
+
 // --- API Request Validation Schemas ---
 
 export const RegisterSchema = z.object({
@@ -254,6 +311,7 @@ export const RegisterSchema = z.object({
     .optional(),
   dietaryPreferences: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
   dailyWaterGoalMl: z.number().int().min(500).max(10000).optional(),
+  livingSetup: z.enum(['hostel_mess', 'hostel_self', 'home_kitchen']).optional(),
   biometrics: z
     .object({
       age: z.number().int().min(12).max(110).optional(),
@@ -283,6 +341,7 @@ export const UpdateProfileSchema = z.object({
     .optional(),
   dietaryPreferences: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
   dailyWaterGoalMl: z.number().int().min(500).max(10000).optional(),
+  livingSetup: z.enum(['hostel_mess', 'hostel_self', 'home_kitchen']).optional(),
   biometrics: z
     .object({
       age: z.number().int().min(12).max(110).optional(),
@@ -305,5 +364,9 @@ export const CreateFoodLogSchema = z.object({
   gramsConsumed: z.number().positive().max(5000).optional(),
   // Optional manual nutrient overrides when logging a custom food without a barcode
   nutrients: NutrientProfileSchema.partial().optional(),
+  dataSource: z
+    .enum(['measured_label', 'database_derived', 'ai_estimated', 'manual'])
+    .optional(),
+  confidence: z.enum(['high', 'medium', 'low']).nullable().optional(),
   loggedAt: z.string().datetime().optional(),
 });

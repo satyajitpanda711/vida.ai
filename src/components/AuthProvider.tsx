@@ -14,6 +14,7 @@ export interface UserProfile {
   };
   dietaryPreferences: string[];
   dailyWaterGoalMl?: number;
+  livingSetup?: 'hostel_mess' | 'hostel_self' | 'home_kitchen';
   biometrics?: {
     age?: number;
     gender?: 'male' | 'female';

@@ -1,52 +1,250 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
+  BookmarkCheck,
   CalendarDays,
   Check,
+  FileSpreadsheet,
   Flame,
   Plus,
+  RefreshCw,
   ShoppingBasket,
   Sparkles,
+  Trash2,
+  Upload,
   UtensilsCrossed,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
-import type { MealPlan } from '@/lib/schemas';
+import type { MealPlan, MessMenuExtract } from '@/lib/schemas';
 
 const PRESET_DIETS = [
   'Indian high-protein vegetarian (paneer, dal, dahi, soya)',
   'Gym fat-loss Indian non-veg (eggs, chicken, dal, roti)',
   'Ghar ka khana light & balanced, no fried food',
-  'Budget student high-protein meals',
+  'Budget hostel student high-protein add-ons',
 ];
+
+type MealSlot = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+
+interface SavedMessTemplate {
+  _id: string;
+  templateName: string;
+  isActive: boolean;
+  days: MessMenuExtract['days'];
+}
 
 export default function PlannerPage() {
   const { user, loading, apiFetch } = useAuth();
+
+  // Planning preferences
   const [days, setDays] = useState<1 | 3 | 7>(1);
+  const [targetCalories, setTargetCalories] = useState(2000);
+  const [targetProtein, setTargetProtein] = useState(120);
+  const [targetCarbs, setTargetCarbs] = useState(225);
+  const [targetFat, setTargetFat] = useState(65);
+  const [selectedMeals, setSelectedMeals] = useState<MealSlot[]>([
+    'breakfast',
+    'lunch',
+    'snack',
+    'dinner',
+  ]);
   const [dietRequest, setDietRequest] = useState('');
+
+  // Plan state
   const [generating, setGenerating] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<MealPlan | null>(null);
+  const [usedMessName, setUsedMessName] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState(1);
   const [checkedGroceries, setCheckedGroceries] = useState<Record<string, boolean>>({});
   const [logToast, setLogToast] = useState<string | null>(null);
+  const [swappingSlot, setSwappingSlot] = useState<MealSlot | null>(null);
+  const [portionBySlot, setPortionBySlot] = useState<Record<MealSlot, number>>({
+    breakfast: 1,
+    lunch: 1,
+    snack: 1,
+    dinner: 1,
+  });
+
+  // Hostel Mess Menu state
+  const [showMessManager, setShowMessManager] = useState(false);
+  const [messMenus, setMessMenus] = useState<SavedMessTemplate[]>([]);
+  const [templateName, setTemplateName] = useState('Week A');
+  const [rawMessText, setRawMessText] = useState('');
+  const [parsingMess, setParsingMess] = useState(false);
+  const [draftMessDays, setDraftMessDays] = useState<MessMenuExtract['days'] | null>(null);
+  const [messStatus, setMessStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setTargetCalories(user.dailyCalorieGoal);
+      setTargetProtein(user.macroGoals.protein);
+      setTargetCarbs(user.macroGoals.carbs);
+      setTargetFat(user.macroGoals.fat);
+      if (user.livingSetup === 'hostel_mess') {
+        setShowMessManager(true);
+      }
+    }
+  }, [user]);
+
+  const loadMessAndActivePlan = useCallback(async () => {
+    if (!user) return;
+    const [mRes, pRes] = await Promise.all([
+      apiFetch<{ menus: SavedMessTemplate[] }>('/api/mess-menu'),
+      apiFetch<{ activePlan: (MealPlan & { _id: string }) | null }>('/api/planner/save'),
+    ]);
+    if (mRes.ok && mRes.data) setMessMenus(mRes.data.menus);
+    if (pRes.ok && pRes.data?.activePlan) {
+      setPlan({
+        planTitle: pRes.data.activePlan.planTitle,
+        dailyTargetSummary: pRes.data.activePlan.dailyTargetSummary,
+        days: pRes.data.activePlan.days,
+        groceryList: pRes.data.activePlan.groceryList,
+      });
+    }
+  }, [user, apiFetch]);
+
+  useEffect(() => {
+    void loadMessAndActivePlan();
+  }, [loadMessAndActivePlan]);
+
+  function useProfileTargets() {
+    if (!user) return;
+    setTargetCalories(user.dailyCalorieGoal);
+    setTargetProtein(user.macroGoals.protein);
+    setTargetCarbs(user.macroGoals.carbs);
+    setTargetFat(user.macroGoals.fat);
+  }
+
+  function toggleMealSlot(slot: MealSlot) {
+    setSelectedMeals((prev) =>
+      prev.includes(slot)
+        ? prev.length > 1
+          ? prev.filter((s) => s !== slot)
+          : prev
+        : [...prev, slot]
+    );
+  }
+
+  async function handleMessFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setParsingMess(true);
+    setMessStatus(null);
+    setError(null);
+
+    try {
+      const nameLower = file.name.toLowerCase();
+      if (file.type.startsWith('image/') || /\.(png|jpg|jpeg|webp)$/i.test(nameLower)) {
+        const Tesseract = await import('tesseract.js');
+        const { data } = await Tesseract.recognize(file, 'eng');
+        setRawMessText(data.text);
+        const res = await apiFetch<{ extracted: MessMenuExtract }>('/api/mess-menu/parse', {
+          method: 'POST',
+          body: JSON.stringify({ rawText: data.text }),
+        });
+        if (res.ok && res.data?.extracted) {
+          setDraftMessDays(res.data.extracted.days);
+        } else {
+          setError(res.error || 'Could not extract menu from photo');
+        }
+      } else {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch('/api/mess-menu/parse', {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          data?: { extracted?: MessMenuExtract };
+          error?: { message?: string };
+        };
+        if (res.ok && json.ok && json.data?.extracted) {
+          setDraftMessDays(json.data.extracted.days);
+        } else {
+          setError(json.error?.message || 'Failed to parse mess menu file');
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to read file');
+    } finally {
+      setParsingMess(false);
+    }
+  }
+
+  async function handleParseMessText() {
+    if (rawMessText.trim().length < 15) return;
+    setParsingMess(true);
+    setError(null);
+    const res = await apiFetch<{ extracted: MessMenuExtract }>('/api/mess-menu/parse', {
+      method: 'POST',
+      body: JSON.stringify({ rawText: rawMessText }),
+    });
+    setParsingMess(false);
+    if (res.ok && res.data?.extracted) {
+      setDraftMessDays(res.data.extracted.days);
+    } else {
+      setError(res.error || 'Could not parse mess menu text');
+    }
+  }
+
+  async function handleSaveMessTemplate() {
+    if (!draftMessDays || !templateName.trim()) return;
+    const res = await apiFetch('/api/mess-menu', {
+      method: 'POST',
+      body: JSON.stringify({
+        templateName: templateName.trim(),
+        days: draftMessDays,
+        setActive: true,
+      }),
+    });
+    if (res.ok) {
+      setDraftMessDays(null);
+      setRawMessText('');
+      setMessStatus(`Saved & activated "${templateName.trim()}"!`);
+      void loadMessAndActivePlan();
+    }
+  }
+
+  async function activateMessTemplate(id: string) {
+    const res = await apiFetch(`/api/mess-menu?id=${id}`, { method: 'PATCH' });
+    if (res.ok) void loadMessAndActivePlan();
+  }
+
+  async function deleteMessTemplate(id: string) {
+    const res = await apiFetch(`/api/mess-menu?id=${id}`, { method: 'DELETE' });
+    if (res.ok) void loadMessAndActivePlan();
+  }
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
     setGenerating(true);
     setError(null);
-    setPlan(null);
 
-    const res = await apiFetch<{ plan: MealPlan }>('/api/planner/generate', {
-      method: 'POST',
-      body: JSON.stringify({
-        days,
-        dietRequest: dietRequest.trim() || 'Balanced Indian & high-protein diet',
-      }),
-    });
+    const res = await apiFetch<{ plan: MealPlan; usedMessTemplate: string | null }>(
+      '/api/planner/generate',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          days,
+          dietRequest: dietRequest.trim() || 'Balanced Indian & high-protein diet',
+          targets: {
+            calories: targetCalories,
+            protein: targetProtein,
+            carbs: targetCarbs,
+            fat: targetFat,
+          },
+          selectedMeals,
+        }),
+      }
+    );
 
     setGenerating(false);
     if (!res.ok || !res.data?.plan) {
@@ -55,32 +253,123 @@ export default function PlannerPage() {
     }
 
     setPlan(res.data.plan);
+    setUsedMessName(res.data.usedMessTemplate);
     setSelectedDay(1);
     setCheckedGroceries({});
   }
 
+  async function handleSaveActivePlan() {
+    if (!plan) return;
+    setSavingPlan(true);
+    const res = await apiFetch('/api/planner/save', {
+      method: 'POST',
+      body: JSON.stringify({
+        plan,
+        targets: {
+          calories: targetCalories,
+          protein: targetProtein,
+          carbs: targetCarbs,
+          fat: targetFat,
+        },
+        selectedMeals,
+      }),
+    });
+    setSavingPlan(false);
+    if (res.ok) {
+      setLogToast('Saved as Active Plan! (Planned meals are NOT logged until you confirm eating them.)');
+    }
+  }
+
+  async function handleSwapSingleMeal(
+    slot: MealSlot,
+    currentMeal: { name: string; calories: number; protein: number }
+  ) {
+    if (!plan || !activeDayData) return;
+    setSwappingSlot(slot);
+    const res = await apiFetch<{
+      meal: {
+        name: string;
+        portion: string;
+        calories: number;
+        protein: number;
+        carbs: number;
+        fat: number;
+      };
+    }>('/api/planner/regenerate-meal', {
+      method: 'POST',
+      body: JSON.stringify({
+        mealType: slot,
+        currentMealName: currentMeal.name,
+        targetCalories: currentMeal.calories || 450,
+        targetProtein: currentMeal.protein || 25,
+        reason: 'User requested a different option / mess item unavailable',
+      }),
+    });
+    setSwappingSlot(null);
+
+    if (!res.ok || !res.data?.meal) return;
+    const newMeal = res.data.meal;
+
+    setPlan((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        days: prev.days.map((d) => {
+          if (d.dayNumber !== activeDayData.dayNumber) return d;
+          const updatedMeals = { ...d.meals, [slot]: newMeal };
+          return {
+            ...d,
+            meals: updatedMeals,
+            totalCalories:
+              updatedMeals.breakfast.calories +
+              updatedMeals.lunch.calories +
+              updatedMeals.snack.calories +
+              updatedMeals.dinner.calories,
+            totalProtein:
+              updatedMeals.breakfast.protein +
+              updatedMeals.lunch.protein +
+              updatedMeals.snack.protein +
+              updatedMeals.dinner.protein,
+          };
+        }),
+      };
+    });
+  }
+
   async function handleLogPlannedMeal(
-    mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack',
-    meal: { name: string; portion: string; calories: number; protein: number; carbs: number; fat: number }
+    mealType: MealSlot,
+    meal: {
+      name: string;
+      portion: string;
+      calories: number;
+      protein: number;
+      carbs: number;
+      fat: number;
+    }
   ) {
     setLogToast(null);
+    const fraction = portionBySlot[mealType] ?? 1;
     const res = await apiFetch('/api/logs', {
       method: 'POST',
       body: JSON.stringify({
-        productName: `${meal.name} (${meal.portion})`,
-        brand: 'AI Meal Plan',
+        productName: `${meal.name} (${meal.portion}${fraction < 1 ? ` · ${Math.round(fraction * 100)}%` : ''})`,
+        brand: 'Confirmed from Plan',
         mealType,
         servings: 1,
+        dataSource: 'ai_estimated',
+        confidence: 'medium',
         nutrients: {
-          calories: meal.calories,
-          protein: meal.protein,
-          carbs: meal.carbs,
-          fat: meal.fat,
+          calories: Math.round(meal.calories * fraction),
+          protein: Math.round(meal.protein * fraction * 10) / 10,
+          carbs: Math.round(meal.carbs * fraction * 10) / 10,
+          fat: Math.round(meal.fat * fraction * 10) / 10,
         },
       }),
     });
     if (res.ok) {
-      setLogToast(`Logged "${meal.name}" to today's ${mealType}!`);
+      setLogToast(
+        `Confirmed & logged ${Math.round(fraction * 100)}% of "${meal.name}" to today's ${mealType}!`
+      );
     }
   }
 
@@ -92,16 +381,16 @@ export default function PlannerPage() {
 
   return (
     <AppShell
-      title="AI Meal Planner"
-      subtitle="Ask in any language — get a tailored meal plan & grocery list in English."
+      title="Goal-Based Meal Planner"
+      subtitle="Plan around your targets & living setup (Planned ≠ Consumed until you confirm)."
     >
       {loading ? (
         <div className="vida-card" style={{ padding: 32 }}>Loading planner...</div>
       ) : !user ? (
         <div className="vida-card" style={{ padding: 32, textAlign: 'center' }}>
-          <h2 style={{ marginTop: 0 }}>Sign in to generate your meal plan</h2>
+          <h2 style={{ marginTop: 0 }}>Sign in to plan your meals</h2>
           <p style={{ color: 'var(--text-secondary)', marginBottom: 18 }}>
-            Your plan is tailored to your saved calorie, protein, and dietary preferences.
+            Create goal-based meal plans, upload your hostel mess menu, and compare Planned vs Actual.
           </p>
           <Link href="/login" style={styles.primaryBtn}>
             Sign In
@@ -113,23 +402,190 @@ export default function PlannerPage() {
           animate={{ opacity: 1, y: 0 }}
           style={styles.stack}
         >
-          {/* Ask-First Configuration Card */}
+          {/* Hostel Mess Mode Banner / Toggle */}
+          <section className="vida-card" style={styles.messCard}>
+            <div style={styles.messHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <FileSpreadsheet size={18} color="#2E6A38" />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                    Hostel / PG Mess Menu Templates
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Living Setup: <strong>{(user.livingSetup ?? 'home_kitchen').replace('_', ' ')}</strong> ·{' '}
+                    {messMenus.find((m) => m.isActive)
+                      ? `Active Menu: ${messMenus.find((m) => m.isActive)!.templateName}`
+                      : 'No active mess menu'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMessManager((v) => !v)}
+                style={styles.outlineBtn}
+              >
+                {showMessManager ? 'Hide Mess Menu' : 'Upload / Manage Mess Menu'}
+              </button>
+            </div>
+
+            {messStatus && <div style={styles.toastBox}>{messStatus}</div>}
+
+            {showMessManager && (
+              <div style={styles.messBody}>
+                {messMenus.length > 0 && (
+                  <div style={styles.templatesRow}>
+                    {messMenus.map((m) => (
+                      <div
+                        key={m._id}
+                        style={{
+                          ...styles.templateChip,
+                          background: m.isActive ? '#1E462B' : '#FAF8F3',
+                          color: m.isActive ? '#FFFFFF' : '#18181B',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void activateMessTemplate(m._id)}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'inherit',
+                            fontWeight: 600,
+                            fontSize: 12.5,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {m.isActive ? '✓ ' : ''}
+                          {m.templateName} ({m.days.length}d)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteMessTemplate(m._id)}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: m.isActive ? '#FCA5A5' : '#EF4444',
+                            cursor: 'pointer',
+                            display: 'flex',
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={styles.uploadRow}>
+                  <input
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder="Template name (e.g. Week A)"
+                    style={{ ...styles.input, maxWidth: 200 }}
+                  />
+                  <label style={styles.uploadLabel}>
+                    <Upload size={14} />
+                    <span>
+                      {parsingMess
+                        ? 'Extracting Menu...'
+                        : 'Upload PDF / Excel / CSV / Photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".pdf,.xlsx,.xls,.csv,.txt,image/*"
+                      onChange={(e) => void handleMessFileUpload(e)}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={rawMessText}
+                  onChange={(e) => setRawMessText(e.target.value)}
+                  placeholder="Or paste your weekly mess menu text here..."
+                  style={styles.textarea}
+                />
+                {rawMessText.trim().length >= 15 && (
+                  <button
+                    type="button"
+                    disabled={parsingMess}
+                    onClick={() => void handleParseMessText()}
+                    style={styles.outlineBtn}
+                  >
+                    Extract Weekly Menu from Text
+                  </button>
+                )}
+
+                {/* Editable Extraction Preview */}
+                {draftMessDays && (
+                  <div style={styles.draftBox}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+                      Review & Edit Extracted Menu ({templateName})
+                    </div>
+                    <div style={styles.draftGrid}>
+                      {draftMessDays.map((d, dIdx) => (
+                        <div key={d.day} style={styles.draftDayCard}>
+                          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+                            {d.day}
+                          </div>
+                          {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((slot) => (
+                            <label key={slot} style={styles.draftLabel}>
+                              {slot.toUpperCase()}
+                              <input
+                                value={d[slot].join(', ')}
+                                onChange={(e) => {
+                                  const items = e.target.value
+                                    .split(',')
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                  setDraftMessDays((prev) =>
+                                    prev
+                                      ? prev.map((row, idx) =>
+                                          idx === dIdx ? { ...row, [slot]: items } : row
+                                        )
+                                      : null
+                                  );
+                                }}
+                                style={styles.draftInput}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveMessTemplate()}
+                      style={{ ...styles.primaryBtn, marginTop: 12 }}
+                    >
+                      <BookmarkCheck size={15} />
+                      <span>Save & Activate Mess Template</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Planning Preferences Form */}
           <form onSubmit={handleGenerate} className="vida-card" style={styles.formCard}>
-            <div style={styles.targetsBanner}>
-              <span>
-                <Flame size={14} color="#EA580C" /> Target:{' '}
-                <strong>{user.dailyCalorieGoal} kcal</strong> ·{' '}
-                <strong>{user.macroGoals.protein}g Protein</strong>
-              </span>
-              {user.dietaryPreferences.length > 0 && (
-                <span style={{ color: '#2E6A38', fontWeight: 600 }}>
-                  Preferences: {user.dietaryPreferences.join(', ')}
-                </span>
-              )}
+            <div style={styles.prefHeader}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
+                Create Your Meal Plan
+              </h2>
+              <button
+                type="button"
+                onClick={useProfileTargets}
+                style={styles.outlineBtn}
+              >
+                <Flame size={13} color="#EA580C" />
+                <span>Use my daily targets</span>
+              </button>
             </div>
 
             <div>
-              <div style={styles.label}>1. How many days do you want?</div>
+              <div style={styles.label}>1. What are you planning for?</div>
               <div style={styles.daysRow}>
                 {([1, 3, 7] as const).map((d) => (
                   <button
@@ -143,24 +599,96 @@ export default function PlannerPage() {
                     }}
                   >
                     <CalendarDays size={14} />
-                    <span>{d === 1 ? '1 Day' : `${d} Days`}</span>
+                    <span>{d === 1 ? 'Today (1 Day)' : `Next ${d} Days`}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
+              <div style={styles.label}>2. Daily nutritional targets</div>
+              <div style={styles.targetsGrid}>
+                <label style={styles.miniLabel}>
+                  Calories (kcal)
+                  <input
+                    type="number"
+                    min={800}
+                    max={10000}
+                    value={targetCalories}
+                    onChange={(e) => setTargetCalories(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </label>
+                <label style={styles.miniLabel}>
+                  Protein (g)
+                  <input
+                    type="number"
+                    min={0}
+                    value={targetProtein}
+                    onChange={(e) => setTargetProtein(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </label>
+                <label style={styles.miniLabel}>
+                  Carbohydrates (g)
+                  <input
+                    type="number"
+                    min={0}
+                    value={targetCarbs}
+                    onChange={(e) => setTargetCarbs(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </label>
+                <label style={styles.miniLabel}>
+                  Fat (g)
+                  <input
+                    type="number"
+                    min={0}
+                    value={targetFat}
+                    onChange={(e) => setTargetFat(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <div style={styles.label}>3. Which meals should VIDA plan?</div>
+              <div style={styles.daysRow}>
+                {(['breakfast', 'lunch', 'snack', 'dinner'] as const).map((slot) => {
+                  const active = selectedMeals.includes(slot);
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => toggleMealSlot(slot)}
+                      style={{
+                        ...styles.dayChip,
+                        background: active ? '#EBF6E8' : '#FAF8F3',
+                        borderColor: active ? '#58A52A' : 'var(--border-warm)',
+                        color: '#18181B',
+                      }}
+                    >
+                      {active && <Check size={13} color="#2E6A38" />}
+                      <span style={{ textTransform: 'capitalize' }}>{slot}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
               <div style={styles.label}>
-                2. What type of diet do you want?{' '}
+                4. Diet notes or cuisine preference{' '}
                 <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>
-                  (Write in any language — Hindi, Hinglish, Marathi, Tamil, English, etc. Output is in English)
+                  (Write in any language — output is in English)
                 </span>
               </div>
               <textarea
-                rows={3}
+                rows={2}
                 value={dietRequest}
                 onChange={(e) => setDietRequest(e.target.value)}
-                placeholder='e.g. "Ghar ka khana, high protein veg, no paneer at night" or "मुझे वजन कम करने के लिए शाकाहारी डाइट चाहिए"'
+                placeholder='e.g. "Ghar ka khana, high protein veg" or "Use my mess menu + cheap protein add-ons under ₹50"'
                 style={styles.textarea}
               />
               <div style={styles.presetRow}>
@@ -183,8 +711,8 @@ export default function PlannerPage() {
               <Sparkles size={16} />
               <span>
                 {generating
-                  ? `Generating ${days}-day plan & grocery list...`
-                  : `Generate ${days}-Day Meal Plan`}
+                  ? `Generating ${days}-day plan...`
+                  : `Generate ${days}-Day Plan`}
               </span>
             </button>
           </form>
@@ -201,15 +729,24 @@ export default function PlannerPage() {
           {/* Generated Plan & Grocery List */}
           {plan && activeDayData && (
             <div style={styles.resultGrid}>
-              {/* Meal Plan Column */}
               <section className="vida-card" style={styles.card}>
                 <div style={styles.planHeader}>
                   <div>
                     <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{plan.planTitle}</h2>
                     <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       {plan.dailyTargetSummary}
+                      {usedMessName ? ` · Adapted to Mess: ${usedMessName}` : ''}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    disabled={savingPlan}
+                    onClick={() => void handleSaveActivePlan()}
+                    style={styles.outlineBtn}
+                  >
+                    <BookmarkCheck size={14} />
+                    <span>{savingPlan ? 'Saving...' : 'Save as Active Plan'}</span>
+                  </button>
                 </div>
 
                 {plan.days.length > 1 && (
@@ -234,8 +771,7 @@ export default function PlannerPage() {
                 <div style={styles.dayTotalsPill}>
                   <UtensilsCrossed size={14} color="#2E6A38" />
                   <span>
-                    {activeDayData.dayLabel} Total:{' '}
-                    <strong>{Math.round(activeDayData.totalCalories)} kcal</strong> ·{' '}
+                    Planned: <strong>{Math.round(activeDayData.totalCalories)} kcal</strong> ·{' '}
                     <strong>{Math.round(activeDayData.totalProtein)}g Protein</strong>
                   </span>
                 </div>
@@ -254,14 +790,43 @@ export default function PlannerPage() {
                             {Math.round(meal.fat)}g F
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleLogPlannedMeal(slot, meal)}
-                          style={styles.logMealBtn}
-                        >
-                          <Plus size={13} />
-                          <span>Log</span>
-                        </button>
+                        {meal.calories > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <select
+                              value={portionBySlot[slot]}
+                              onChange={(e) =>
+                                setPortionBySlot((prev) => ({
+                                  ...prev,
+                                  [slot]: Number(e.target.value),
+                                }))
+                              }
+                              style={styles.portionSelect}
+                              title="Portion eaten"
+                            >
+                              <option value={0.5}>50%</option>
+                              <option value={0.75}>75%</option>
+                              <option value={1}>100%</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={swappingSlot === slot}
+                              onClick={() => void handleSwapSingleMeal(slot, meal)}
+                              style={styles.swapBtn}
+                              title="Regenerate / substitute this meal"
+                            >
+                              <RefreshCw size={12} />
+                              <span>{swappingSlot === slot ? '...' : 'Swap'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleLogPlannedMeal(slot, meal)}
+                              style={styles.logMealBtn}
+                            >
+                              <Plus size={13} />
+                              <span>I Ate This</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -273,7 +838,7 @@ export default function PlannerPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
                   <ShoppingBasket size={18} color="#2E6A38" />
                   <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                    Grocery Shopping List
+                    Grocery & Add-On List
                   </h2>
                 </div>
 
@@ -324,17 +889,113 @@ export default function PlannerPage() {
 
 const styles: Record<string, React.CSSProperties> = {
   stack: { display: 'flex', flexDirection: 'column', gap: 18 },
-  formCard: { padding: 22, display: 'flex', flexDirection: 'column', gap: 16 },
-  targetsBanner: {
+  messCard: { padding: 18, display: 'flex', flexDirection: 'column', gap: 12 },
+  messHeader: {
     display: 'flex',
     justifyContent: 'space-between',
+    alignItems: 'center',
     flexWrap: 'wrap',
     gap: 10,
+  },
+  messBody: { display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 },
+  templatesRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  templateChip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    border: '1px solid var(--border-warm)',
+    borderRadius: 999,
+    padding: '5px 12px',
+  },
+  uploadRow: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' },
+  uploadLabel: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 7,
     background: '#EEF6E8',
     border: '1px solid #CFE3C6',
+    borderRadius: 999,
+    padding: '8px 14px',
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: '#1E462B',
+    cursor: 'pointer',
+  },
+  draftBox: {
+    background: '#FAF8F3',
+    border: '1px solid var(--border-warm)',
+    borderRadius: 16,
+    padding: 14,
+  },
+  draftGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gap: 10,
+  },
+  draftDayCard: {
+    background: '#FFFFFF',
+    border: '1px solid var(--border-warm)',
     borderRadius: 12,
-    padding: '10px 14px',
-    fontSize: 13,
+    padding: 10,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+  },
+  draftLabel: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    fontSize: 10,
+    fontWeight: 700,
+    color: '#52525B',
+  },
+  draftInput: {
+    padding: '6px 8px',
+    borderRadius: 8,
+    border: '1px solid var(--border-warm)',
+    background: '#FAF8F3',
+    fontSize: 12,
+  },
+  formCard: { padding: 22, display: 'flex', flexDirection: 'column', gap: 16 },
+  prefHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  outlineBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    background: '#FFFFFF',
+    color: '#18181B',
+    border: '1px solid var(--border-warm)',
+    borderRadius: 999,
+    padding: '7px 14px',
+    fontSize: 12.5,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  targetsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+    gap: 10,
+  },
+  miniLabel: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    fontSize: 11.5,
+    fontWeight: 600,
+    color: '#52525B',
+  },
+  input: {
+    padding: '8px 12px',
+    borderRadius: 12,
+    border: '1px solid var(--border-warm)',
+    background: '#FAF8F3',
+    fontSize: 13.5,
   },
   label: { fontSize: 13.5, fontWeight: 700, marginBottom: 8 },
   daysRow: { display: 'flex', gap: 10, flexWrap: 'wrap' },
@@ -344,14 +1005,14 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 7,
     border: '1px solid var(--border-warm)',
     borderRadius: 999,
-    padding: '9px 16px',
+    padding: '8px 15px',
     fontSize: 13,
     fontWeight: 600,
     cursor: 'pointer',
   },
   textarea: {
     width: '100%',
-    padding: '11px 14px',
+    padding: '10px 14px',
     borderRadius: 14,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
@@ -378,7 +1039,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#FFFFFF',
     border: 'none',
     borderRadius: 14,
-    padding: '12px 20px',
+    padding: '11px 20px',
     fontSize: 14,
     fontWeight: 600,
     cursor: 'pointer',
@@ -408,7 +1069,14 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'start',
   },
   card: { padding: 20 },
-  planHeader: { marginBottom: 14 },
+  planHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+    flexWrap: 'wrap',
+    marginBottom: 14,
+  },
   dayTabs: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
   dayTabBtn: {
     border: '1px solid var(--border-warm)',
@@ -461,12 +1129,29 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     whiteSpace: 'nowrap',
   },
-  groceryCats: { display: 'flex', flexDirection: 'column', gap: 14 },
-  groceryGroup: {
-    background: '#FAF8F3',
-    borderRadius: 14,
-    padding: 12,
+  swapBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    background: '#FFFFFF',
+    color: '#18181B',
+    border: '1px solid var(--border-warm)',
+    borderRadius: 999,
+    padding: '5px 10px',
+    fontSize: 11.5,
+    fontWeight: 600,
+    cursor: 'pointer',
   },
+  portionSelect: {
+    padding: '5px 8px',
+    borderRadius: 999,
+    border: '1px solid var(--border-warm)',
+    background: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: 600,
+  },
+  groceryCats: { display: 'flex', flexDirection: 'column', gap: 14 },
+  groceryGroup: { background: '#FAF8F3', borderRadius: 14, padding: 12 },
   catTitle: { fontSize: 13, fontWeight: 700, marginBottom: 8, color: '#1E462B' },
   itemsCol: { display: 'flex', flexDirection: 'column', gap: 6 },
   groceryItem: {
