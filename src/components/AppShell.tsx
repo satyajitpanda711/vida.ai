@@ -127,8 +127,8 @@ export function AppShell({
   }
 
   return (
-    <div style={shellStyles.wrapper}>
-      <div style={shellStyles.frame}>
+    <div className="vida-app-wrapper" style={shellStyles.wrapper}>
+      <div className="vida-app-frame" style={shellStyles.frame}>
         {/* Dark Forest-Green Sidebar */}
         <aside className="vida-desktop-only" style={shellStyles.sidebar}>
           <div>
@@ -403,10 +403,7 @@ export function AppShell({
 
 const shellStyles: Record<string, React.CSSProperties> = {
   wrapper: {
-    minHeight: '100vh',
     background: 'var(--bg-canvas)',
-    padding: '16px',
-    paddingBottom: 88,
   },
   frame: {
     maxWidth: 1320,
@@ -416,7 +413,6 @@ const shellStyles: Record<string, React.CSSProperties> = {
     borderRadius: 28,
     boxShadow: '0 20px 60px -24px rgba(24, 24, 27, 0.1)',
     display: 'flex',
-    minHeight: 'calc(100vh - 32px)',
     overflow: 'hidden',
   },
   sidebar: {
@@ -530,6 +526,7 @@ const shellStyles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     minWidth: 0,
+    height: '100%',
     overflow: 'hidden',
   },
   canvasHills: {
@@ -678,6 +675,7 @@ const shellStyles: Record<string, React.CSSProperties> = {
     zIndex: 1,
     padding: '4px 26px 26px',
     flex: 1,
+    overflowY: 'auto',
   },
   mobileNav: {
     position: 'fixed',

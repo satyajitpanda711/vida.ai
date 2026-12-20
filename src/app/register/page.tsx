@@ -1,21 +1,95 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowRight, Flame, Leaf, Lock, Mail, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Dumbbell,
+  Flame,
+  Leaf,
+  Lock,
+  Mail,
+  Ruler,
+  Scale,
+  User,
+} from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+
+const DIET_OPTIONS = [
+  'High Protein',
+  'Low Sugar',
+  'Vegetarian',
+  'Vegan',
+  'Gluten-Free',
+  'Dairy-Free',
+  'Keto',
+];
 
 export default function RegisterPage() {
   const router = useRouter();
   const { apiFetch, refreshUser } = useAuth();
+
+  const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [dailyCalorieGoal, setDailyCalorieGoal] = useState(2000);
+
+  // Biometrics & Fitness profile
+  const [age, setAge] = useState(24);
+  const [gender, setGender] = useState<'male' | 'female'>('male');
+  const [heightCm, setHeightCm] = useState(173);
+  const [weightKg, setWeightKg] = useState(72);
+  const [activityLevel, setActivityLevel] = useState<
+    'sedentary' | 'light' | 'moderate' | 'active'
+  >('moderate');
+  const [fitnessGoal, setFitnessGoal] = useState<'lose' | 'maintain' | 'gain'>('lose');
+  const [dietaryPreferences, setDietaryPreferences] = useState<string[]>([]);
+
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const recommendedTargets = useMemo(() => {
+    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161);
+    const mult =
+      activityLevel === 'sedentary'
+        ? 1.2
+        : activityLevel === 'light'
+          ? 1.375
+          : activityLevel === 'moderate'
+            ? 1.55
+            : 1.725;
+    const tdee = bmr * mult;
+    const delta = fitnessGoal === 'lose' ? -450 : fitnessGoal === 'gain' ? 300 : 0;
+    const calories = Math.max(Math.round(tdee + delta), 1200);
+    const protein = Math.round(weightKg * 1.8);
+    const fat = Math.round((calories * 0.25) / 9);
+    const carbs = Math.max(Math.round((calories - protein * 4 - fat * 9) / 4), 50);
+    return { calories, protein, carbs, fat };
+  }, [age, gender, heightCm, weightKg, activityLevel, fitnessGoal]);
+
+  function toggleDiet(tag: string) {
+    setDietaryPreferences((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }
+
+  function handleNextStep(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (name.trim().length < 2) {
+      setError('Please enter your name (at least 2 characters).');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    setStep(2);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,7 +102,21 @@ export default function RegisterPage() {
         name,
         email,
         password,
-        dailyCalorieGoal,
+        dailyCalorieGoal: recommendedTargets.calories,
+        macroGoals: {
+          protein: recommendedTargets.protein,
+          carbs: recommendedTargets.carbs,
+          fat: recommendedTargets.fat,
+        },
+        dietaryPreferences,
+        biometrics: {
+          age,
+          gender,
+          heightCm,
+          weightKg,
+          activityLevel,
+          fitnessGoal,
+        },
       }),
     });
 
@@ -51,94 +139,253 @@ export default function RegisterPage() {
         transition={{ type: 'spring', stiffness: 280, damping: 24 }}
         style={styles.card}
       >
-        <Link href="/" style={styles.brand}>
-          <div style={styles.logoBox}>
-            <Leaf size={20} color="#58A52A" fill="#58A52A" />
-          </div>
-          <span style={styles.brandName}>Vida AI</span>
-        </Link>
+        <div style={styles.topRow}>
+          <Link href="/" style={styles.brand}>
+            <div style={styles.logoBox}>
+              <Leaf size={20} color="#58A52A" fill="#58A52A" />
+            </div>
+            <span style={styles.brandName}>Vida AI</span>
+          </Link>
+          <span style={styles.stepPill}>Step {step} of 2</span>
+        </div>
 
-        <h1 style={styles.title}>Create your account</h1>
+        <h1 style={styles.title}>
+          {step === 1 ? 'Create your account' : 'Your body & fitness goals'}
+        </h1>
         <p style={styles.subtitle}>
-          Start understanding packaged food and hitting your nutrition goals.
+          {step === 1
+            ? 'Start understanding packaged food and hitting your nutrition goals.'
+            : 'We calculate your personalized daily calories & protein automatically.'}
         </p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
 
-        <form onSubmit={handleSubmit} style={styles.form}>
-          <label style={styles.label}>
-            Full name
-            <div style={styles.inputWrap}>
-              <User size={16} color="#9CA3AF" />
-              <input
-                type="text"
-                required
-                minLength={2}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Jose Maria"
-                style={styles.input}
-              />
-            </div>
-          </label>
+        {step === 1 ? (
+          <form onSubmit={handleNextStep} style={styles.form}>
+            <label style={styles.label}>
+              Full name
+              <div style={styles.inputWrap}>
+                <User size={16} color="#9CA3AF" />
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Satya"
+                  style={styles.input}
+                />
+              </div>
+            </label>
 
-          <label style={styles.label}>
-            Email address
-            <div style={styles.inputWrap}>
-              <Mail size={16} color="#9CA3AF" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                style={styles.input}
-              />
-            </div>
-          </label>
+            <label style={styles.label}>
+              Email address
+              <div style={styles.inputWrap}>
+                <Mail size={16} color="#9CA3AF" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  style={styles.input}
+                />
+              </div>
+            </label>
 
-          <label style={styles.label}>
-            Password (min 8 chars)
-            <div style={styles.inputWrap}>
-              <Lock size={16} color="#9CA3AF" />
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                style={styles.input}
-              />
-            </div>
-          </label>
+            <label style={styles.label}>
+              Password (min 8 chars)
+              <div style={styles.inputWrap}>
+                <Lock size={16} color="#9CA3AF" />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  style={styles.input}
+                />
+              </div>
+            </label>
 
-          <label style={styles.label}>
-            Daily calorie goal (kcal)
-            <div style={styles.inputWrap}>
-              <Flame size={16} color="#F5B942" />
-              <input
-                type="number"
-                min={800}
-                max={10000}
-                value={dailyCalorieGoal}
-                onChange={(e) => setDailyCalorieGoal(Number(e.target.value))}
-                style={styles.input}
-              />
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
+              type="submit"
+              style={styles.submitBtn}
+            >
+              <span>Continue to Fitness Profile</span>
+              <ArrowRight size={16} />
+            </motion.button>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} style={styles.form}>
+            <div style={styles.twoCol}>
+              <label style={styles.label}>
+                Height (cm)
+                <div style={styles.inputWrap}>
+                  <Ruler size={15} color="#2E6A38" />
+                  <input
+                    type="number"
+                    min={100}
+                    max={250}
+                    value={heightCm}
+                    onChange={(e) => setHeightCm(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </div>
+              </label>
+              <label style={styles.label}>
+                Weight (kg)
+                <div style={styles.inputWrap}>
+                  <Scale size={15} color="#D97706" />
+                  <input
+                    type="number"
+                    min={25}
+                    max={300}
+                    step="0.5"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </div>
+              </label>
             </div>
-          </label>
 
-          <motion.button
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            type="submit"
-            disabled={submitting}
-            style={styles.submitBtn}
-          >
-            <span>{submitting ? 'Creating account...' : 'Get Started'}</span>
-            <ArrowRight size={16} />
-          </motion.button>
-        </form>
+            <div style={styles.twoCol}>
+              <label style={styles.label}>
+                Age
+                <div style={styles.inputWrap}>
+                  <input
+                    type="number"
+                    min={12}
+                    max={110}
+                    value={age}
+                    onChange={(e) => setAge(Number(e.target.value))}
+                    style={styles.input}
+                  />
+                </div>
+              </label>
+              <label style={styles.label}>
+                Gender
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+                  style={styles.selectBox}
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                </select>
+              </label>
+            </div>
+
+            <div style={styles.twoCol}>
+              <label style={styles.label}>
+                Exercise / Activity
+                <select
+                  value={activityLevel}
+                  onChange={(e) =>
+                    setActivityLevel(
+                      e.target.value as 'sedentary' | 'light' | 'moderate' | 'active'
+                    )
+                  }
+                  style={styles.selectBox}
+                >
+                  <option value="sedentary">Sedentary (Desk job)</option>
+                  <option value="light">Light (1–2 workouts/wk)</option>
+                  <option value="moderate">Moderate (3–5 workouts/wk)</option>
+                  <option value="active">Active (6–7 workouts/wk)</option>
+                </select>
+              </label>
+              <label style={styles.label}>
+                Goal
+                <select
+                  value={fitnessGoal}
+                  onChange={(e) =>
+                    setFitnessGoal(e.target.value as 'lose' | 'maintain' | 'gain')
+                  }
+                  style={styles.selectBox}
+                >
+                  <option value="lose">Lose Fat</option>
+                  <option value="maintain">Maintain Weight</option>
+                  <option value="gain">Lean Bulk / Muscle</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Live Target Preview */}
+            <div style={styles.targetPreview}>
+              <div style={styles.previewHead}>
+                <Dumbbell size={15} color="#1E462B" />
+                <span>Your Daily Targets</span>
+              </div>
+              <div style={styles.previewValues}>
+                <span>
+                  <Flame size={13} color="#EA580C" />{' '}
+                  <strong>{recommendedTargets.calories}</strong> kcal
+                </span>
+                <span>
+                  <strong>{recommendedTargets.protein}g</strong> Protein
+                </span>
+                <span>
+                  <strong>{recommendedTargets.carbs}g</strong> Carbs
+                </span>
+                <span>
+                  <strong>{recommendedTargets.fat}g</strong> Fat
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 8 }}>
+                Dietary Preferences (optional)
+              </div>
+              <div style={styles.chipGrid}>
+                {DIET_OPTIONS.map((tag) => {
+                  const active = dietaryPreferences.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleDiet(tag)}
+                      style={{
+                        ...styles.chip,
+                        background: active ? '#EBF6E8' : '#FAF8F3',
+                        borderColor: active ? '#58A52A' : 'var(--border-warm)',
+                        fontWeight: active ? 600 : 500,
+                      }}
+                    >
+                      {active && <Check size={12} color="#2E6A38" />}
+                      <span>{tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                style={styles.backBtn}
+              >
+                <ArrowLeft size={15} />
+                <span>Back</span>
+              </button>
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                type="submit"
+                disabled={submitting}
+                style={{ ...styles.submitBtn, flex: 1, marginTop: 0 }}
+              >
+                <span>{submitting ? 'Creating account...' : 'Complete Sign Up'}</span>
+                <ArrowRight size={16} />
+              </motion.button>
+            </div>
+          </form>
+        )}
 
         <p style={styles.footerText}>
           Already have an account?{' '}
@@ -154,7 +401,7 @@ export default function RegisterPage() {
 const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh',
-    background: 'radial-gradient(circle at top left, #FFF5DC 0%, #F8F6F0 55%)',
+    background: 'radial-gradient(circle at top left, #EBF5E4 0%, #F8F6F0 55%)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -162,18 +409,23 @@ const styles: Record<string, React.CSSProperties> = {
   },
   card: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 490,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     borderRadius: 26,
-    padding: 32,
+    padding: 30,
     boxShadow: '0 24px 60px -20px rgba(24, 24, 27, 0.1)',
+  },
+  topRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
   },
   brand: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 20,
   },
   logoBox: {
     width: 34,
@@ -189,14 +441,22 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     letterSpacing: '-0.02em',
   },
+  stepPill: {
+    fontSize: 12,
+    fontWeight: 600,
+    background: '#EEF6E8',
+    color: '#1E462B',
+    padding: '4px 10px',
+    borderRadius: 999,
+  },
   title: {
     margin: 0,
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: 700,
     letterSpacing: '-0.025em',
   },
   subtitle: {
-    margin: '6px 0 20px',
+    margin: '6px 0 18px',
     fontSize: 13.5,
     color: 'var(--text-secondary)',
     lineHeight: 1.5,
@@ -208,37 +468,102 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 12,
     fontSize: 13,
     fontWeight: 500,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   form: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 14,
+    gap: 13,
+  },
+  twoCol: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: 10,
   },
   label: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 6,
-    fontSize: 13,
+    gap: 5,
+    fontSize: 12.5,
     fontWeight: 600,
     color: '#27272A',
   },
   inputWrap: {
     display: 'flex',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
-    padding: '11px 14px',
+    borderRadius: 12,
+    padding: '10px 12px',
   },
   input: {
     border: 'none',
     outline: 'none',
     background: 'transparent',
     width: '100%',
-    fontSize: 14,
+    fontSize: 13.5,
     color: '#18181B',
+  },
+  selectBox: {
+    padding: '10px 12px',
+    borderRadius: 12,
+    border: '1px solid var(--border-warm)',
+    background: '#FAF8F3',
+    fontSize: 13,
+    color: '#18181B',
+    outline: 'none',
+  },
+  targetPreview: {
+    background: 'linear-gradient(135deg, #EEF6E8 0%, #DCECD5 100%)',
+    border: '1px solid #CFE3C6',
+    borderRadius: 14,
+    padding: '12px 14px',
+  },
+  previewHead: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    fontSize: 12,
+    fontWeight: 700,
+    color: '#1E462B',
+    marginBottom: 6,
+  },
+  previewValues: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 12,
+    fontSize: 12.5,
+    color: '#18181B',
+  },
+  chipGrid: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '6px 11px',
+    borderRadius: 999,
+    border: '1px solid var(--border-warm)',
+    fontSize: 12,
+    cursor: 'pointer',
+    color: '#18181B',
+  },
+  backBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    background: '#FAF8F3',
+    color: '#18181B',
+    border: '1px solid var(--border-warm)',
+    borderRadius: 14,
+    padding: '12px 16px',
+    fontSize: 13.5,
+    fontWeight: 600,
+    cursor: 'pointer',
   },
   submitBtn: {
     marginTop: 6,
@@ -246,23 +571,23 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    background: '#18181B',
+    background: '#1E462B',
     color: '#FFFFFF',
     border: 'none',
     borderRadius: 14,
-    padding: '13px 18px',
+    padding: '12px 18px',
     fontSize: 14,
     fontWeight: 600,
     cursor: 'pointer',
   },
   footerText: {
-    margin: '18px 0 0',
+    margin: '16px 0 0',
     textAlign: 'center',
     fontSize: 13,
     color: 'var(--text-secondary)',
   },
   link: {
-    color: '#18181B',
+    color: '#1E462B',
     fontWeight: 600,
     textDecoration: 'underline',
   },

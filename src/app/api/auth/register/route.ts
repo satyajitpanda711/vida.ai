@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import { User } from '@/models/User';
+import { WeightLog } from '@/models/WeightLog';
 import { RegisterSchema } from '@/lib/schemas';
 import {
   hashPassword,
@@ -35,7 +36,19 @@ export async function POST(req: NextRequest) {
       ...(parsed.dietaryPreferences
         ? { dietaryPreferences: parsed.dietaryPreferences }
         : {}),
+      ...(parsed.dailyWaterGoalMl !== undefined
+        ? { dailyWaterGoalMl: parsed.dailyWaterGoalMl }
+        : {}),
+      ...(parsed.biometrics ? { biometrics: parsed.biometrics } : {}),
     });
+
+    if (parsed.biometrics?.weightKg) {
+      await WeightLog.create({
+        userId: user._id,
+        weightKg: parsed.biometrics.weightKg,
+        note: 'Starting weight',
+      });
+    }
 
     const accessToken = await signAccessToken(user._id.toString(), user.email);
     const refreshToken = await signRefreshToken(user._id.toString(), user.tokenVersion);

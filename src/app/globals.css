@@ -82,10 +82,25 @@ textarea {
   .vida-desktop-only {
     display: none !important;
   }
+  .vida-app-wrapper {
+    min-height: 100vh;
+    padding: 12px 12px 88px;
+  }
+  .vida-app-frame {
+    min-height: calc(100vh - 100px);
+  }
 }
 
 @media (min-width: 961px) {
   .vida-mobile-only {
     display: none !important;
+  }
+  .vida-app-wrapper {
+    height: 100vh;
+    overflow: hidden;
+    padding: 16px;
+  }
+  .vida-app-frame {
+    height: calc(100vh - 32px);
   }
 }

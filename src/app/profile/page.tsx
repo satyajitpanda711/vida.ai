@@ -186,7 +186,11 @@ export default function ProfilePage() {
     router.push('/login');
   }
 
-  const bmiRaw = weightKg / Math.pow(Math.max(heightCm, 100) / 100, 2);
+  const effectiveWeightKg =
+    weightHistory.length > 0
+      ? weightHistory[weightHistory.length - 1].weightKg
+      : weightKg;
+  const bmiRaw = effectiveWeightKg / Math.pow(Math.max(heightCm, 100) / 100, 2);
   const bmi = Math.round(bmiRaw * 10) / 10;
   const bmiCategory =
     bmi < 18.5
@@ -361,7 +365,7 @@ export default function ProfilePage() {
                     <div style={{ ...styles.statTile, background: '#FDF1E3' }}>
                       <Scale size={15} color="#C97321" />
                       <div>
-                        <div style={styles.statVal}>{weightKg} kg</div>
+                        <div style={styles.statVal}>{effectiveWeightKg} kg</div>
                         <div style={styles.statLbl}>Weight</div>
                       </div>
                     </div>

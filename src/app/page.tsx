@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { LandingView } from '@/components/LandingView';
 
 interface LogItem {
   _id: string;
@@ -72,7 +73,7 @@ const cardVariants = {
 };
 
 export default function DashboardPage() {
-  const { user, apiFetch } = useAuth();
+  const { user, loading, apiFetch } = useAuth();
   const [todayTotals, setTodayTotals] = useState({
     calories: 0,
     protein: 0,
@@ -178,6 +179,10 @@ export default function DashboardPage() {
   const ringCircumference = 2 * Math.PI * ringRadius;
   const maxBarCalories = Math.max(...weeklyBars.map((b) => b.calories), calorieGoal, 1500);
   const hasWeeklyData = weeklyBars.some((b) => b.calories > 0);
+
+  if (!loading && !user) {
+    return <LandingView />;
+  }
 
   return (
     <AppShell>

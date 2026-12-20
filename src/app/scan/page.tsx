@@ -53,9 +53,10 @@ function ScanPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') ?? '';
-  const { apiFetch } = useAuth();
+  const { user, loading: authLoading, apiFetch } = useAuth();
 
   const [mode, setMode] = useState<'camera' | 'manual'>(initialQ ? 'manual' : 'camera');
+  const [guestScanUsed, setGuestScanUsed] = useState(false);
   const [query, setQuery] = useState(initialQ);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -66,12 +67,20 @@ function ScanPageContent() {
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
 
   useEffect(() => {
+    setGuestScanUsed(localStorage.getItem('vida_guest_scan_used') === '1');
     return () => {
       if (scannerRef.current) {
         void scannerRef.current.stop().catch(() => {});
       }
     };
   }, []);
+
+  function markGuestScanUsed() {
+    if (!user) {
+      localStorage.setItem('vida_guest_scan_used', '1');
+      setGuestScanUsed(true);
+    }
+  }
 
   const runNameSearch = useCallback(
     async (text: string) => {
@@ -140,6 +149,7 @@ function ScanPageContent() {
         (decodedText) => {
           void instance.stop().then(() => {
             setScanning(false);
+            markGuestScanUsed();
             router.push(`/product/${encodeURIComponent(decodedText.trim())}`);
           });
         },
@@ -171,6 +181,7 @@ function ScanPageContent() {
     if (!cleaned) return;
 
     if (/^\d{4,14}$/.test(cleaned)) {
+      markGuestScanUsed();
       router.push(`/product/${encodeURIComponent(cleaned)}`);
     } else {
       void runNameSearch(cleaned);
@@ -188,7 +199,24 @@ function ScanPageContent() {
         className="vida-card"
         style={styles.container}
       >
-        {/* Segmented Toggle */}
+        {!authLoading && !user && (
+          <div style={guestScanUsed ? styles.guestLimitBanner : styles.guestInfoBanner}>
+            <span>
+              {guestScanUsed
+                ? 'You have used your 1 free guest scan. Sign up free for unlimited scans, or explore the sample products below.'
+                : 'Guest Mode: 1 free custom scan included (plus unlimited sample scans below).'}
+            </span>
+            {guestScanUsed && (
+              <Link href="/register" style={styles.guestCtaBtn}>
+                Get Started Free
+              </Link>
+            )}
+          </div>
+        )}
+
+        {!authLoading && !user && guestScanUsed ? null : (
+          <>
+            {/* Segmented Toggle */}
         <div style={styles.toggleWrap}>
           {(['camera', 'manual'] as const).map((tab) => {
             const active = mode === tab;
@@ -359,6 +387,7 @@ function ScanPageContent() {
                       <Link
                         key={item.barcode}
                         href={`/product/${encodeURIComponent(item.barcode)}`}
+                        onClick={() => markGuestScanUsed()}
                         style={styles.resultRow}
                       >
                         <div style={styles.resultLeft}>
@@ -394,6 +423,8 @@ function ScanPageContent() {
               </div>
             )}
           </div>
+        )}
+          </>
         )}
 
         {/* Quick-Test Sample Barcodes */}
@@ -752,5 +783,39 @@ const styles: Record<string, React.CSSProperties> = {
   featureSub: {
     fontSize: 11.5,
     color: 'var(--text-secondary)',
+  },
+  guestInfoBanner: {
+    background: '#EEF6E8',
+    border: '1px solid #CFE3C6',
+    color: '#1E462B',
+    borderRadius: 14,
+    padding: '10px 14px',
+    fontSize: 12.5,
+    fontWeight: 500,
+    marginBottom: 16,
+  },
+  guestLimitBanner: {
+    background: 'var(--accent-amber-soft)',
+    border: '1px solid #F6DDA0',
+    color: '#78350F',
+    borderRadius: 14,
+    padding: '12px 14px',
+    fontSize: 13,
+    fontWeight: 500,
+    marginBottom: 16,
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  guestCtaBtn: {
+    background: '#1E462B',
+    color: '#FFFFFF',
+    padding: '7px 14px',
+    borderRadius: 999,
+    fontSize: 12.5,
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
   },
 };
