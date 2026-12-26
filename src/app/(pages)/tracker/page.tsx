@@ -195,11 +195,18 @@ export default function TrackerPage() {
   >([]);
   const [ocrMissingFields, setOcrMissingFields] = useState<string[]>([]);
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
-  const [logIdempotencyKey, setLogIdempotencyKey] = useState<string>(() =>
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `log-${Date.now()}`
-  );
+  const [logIdempotencyKey, setLogIdempotencyKey] = useState<string>('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLogIdempotencyKey(
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `log-${Date.now()}`
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Barcode & Custom / Editable Estimate state
   const [barcode, setBarcode] = useState('');

@@ -77,6 +77,9 @@ JWT_REFRESH_SECRET=replace-with-a-strong-32-plus-char-refresh-secret
 # Groq API key for structured AI nutrition analysis, alternatives, and insights
 GROQ_API_KEY=gsk_your_groq_api_key_here
 GROQ_MODEL=openai/gpt-oss-120b
+
+# Optional RAG retrieval timeout in ms (default: 6000)
+RAG_TIMEOUT_MS=6000
 ```
 
 ### 4. Run the Development Server
@@ -99,8 +102,11 @@ npm run start
 # Lint
 npm run lint
 
-# Run scoring unit tests
-node --experimental-strip-types --test src/lib/scoring.test.mjs
+# Run all unit tests (scoring, fallback classification/idempotency, RAG ranking/dedup)
+node --experimental-strip-types --test src/lib/scoring.test.mjs src/lib/fallback.test.mjs src/lib/rag/rag.test.mjs
+
+# Warm up RAG embeddings & corpus locally (optional)
+curl http://localhost:3000/api/health?warmup=1
 ```
 
 ---
@@ -137,16 +143,19 @@ When running on local MongoDB, RAG retrieval automatically uses `local_hybrid_fa
 ```text
 src/
 ├── app/
-│   ├── page.tsx                  # Auth-aware Dashboard / Landing view
-│   ├── scan/                     # Camera barcode & product search
-│   ├── product/[barcode]/        # Product overview, deterministic score, AI analysis & alternatives
-│   ├── compare/                  # Side-by-side product comparison
-│   ├── tracker/                  # Daily food journal, staples, combos, OCR & water
-│   ├── planner/                  # Goal-based meal planner & Hostel Mess Mode
-│   ├── assistant/                # RAG-grounded AI Nutrition Companion
-│   ├── reports/                  # Weekly/monthly analytics & AI insights
-│   ├── profile/                  # Health metrics, goals & dietary setup
-│   ├── api-workbench/            # Built-in API testing console
+│   ├── (pages)/
+│   │   ├── page.tsx                  # Auth-aware Home Dashboard / Landing view
+│   │   ├── onboarding/               # 5-screen guided onboarding & first-analysis flow
+│   │   ├── scan/                     # Food Analysis Hub (meal/photo, barcode, search)
+│   │   ├── scan/results/             # Dedicated Food Analysis Results & corrections
+│   │   ├── product/[barcode]/        # Product overview, deterministic score, AI & fallback
+│   │   ├── compare/                  # Side-by-side product comparison
+│   │   ├── tracker/                  # Daily food journal, staples, combos, OCR & water
+│   │   ├── planner/                  # Goal-based meal planner & Hostel Mess Mode
+│   │   ├── assistant/                # RAG-grounded AI Nutrition Companion
+│   │   ├── reports/                  # Insights, trends & downloadable PDF export
+│   │   ├── profile/                  # Health metrics, BMI/TDEE formulas & preferences
+│   │   └── api-workbench/            # Built-in API testing console
 │   └── api/
 │       ├── auth/                 # register, login, refresh, logout, me
 │       ├── products/             # search, [barcode], analyze, alternatives

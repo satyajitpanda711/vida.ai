@@ -39,7 +39,10 @@ export default function ApiTestingWorkbench() {
   const [deleteLogId, setDeleteLogId] = useState('');
 
   useEffect(() => {
-    setLogDate(new Date().toISOString().slice(0, 10));
+    const timer = setTimeout(() => {
+      setLogDate(new Date().toISOString().slice(0, 10));
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   // Report state

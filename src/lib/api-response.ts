@@ -26,6 +26,10 @@ export function handleApiError(error: unknown) {
     if (error.message === 'UNAUTHORIZED') {
       return jsonError('Authentication required or token expired', 401);
     }
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[API Error]', error.message);
+      return jsonError('Internal server error. Please try again.', 500);
+    }
     return jsonError(error.message, 500);
   }
   return jsonError('An unexpected error occurred', 500);

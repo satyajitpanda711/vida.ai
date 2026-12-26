@@ -17,7 +17,6 @@ import {
   ScanBarcode,
   Search,
   Sparkles,
-  Terminal,
   User,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
@@ -34,7 +33,6 @@ const SECONDARY_NAV_ITEMS = [
   { href: '/planner', label: 'Meal Planner', icon: CalendarDays },
   { href: '/assistant', label: 'AI Companion', icon: Bot },
   { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
-  { href: '/api-workbench', label: 'API Console', icon: Terminal },
 ];
 
 export function AppShell({

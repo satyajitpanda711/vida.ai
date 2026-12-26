@@ -301,7 +301,6 @@ function ProductPickerCard({
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2 || /^\d{4,14}$/.test(q)) {
-      setHits([]);
       return;
     }
     const timer = setTimeout(async () => {
@@ -334,7 +333,14 @@ function ProductPickerCard({
         <Search size={15} color="#9CA3AF" />
         <input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+          const val = e.target.value;
+          setQuery(val);
+          const q = val.trim();
+          if (q.length < 2 || /^\d{4,14}$/.test(q)) {
+            setHits([]);
+          }
+        }}
           placeholder="Search food name or enter barcode..."
           style={styles.input}
         />

@@ -1,7 +1,7 @@
 import type { PipelineStage } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import { NutritionKnowledge, type EvidenceTier } from '@/models/NutritionKnowledge';
-import { cosineSimilarity, embedQuery } from '@/lib/rag/embeddings';
+import { cosineSimilarity, embedQuery, warmUpEmbeddingModel } from '@/lib/rag/embeddings';
 import { ensureNutritionKnowledgeSeeded } from '@/lib/rag/ingest';
 import {
   computeEvidenceAwareScore,
@@ -27,6 +27,22 @@ export interface RetrievalResult {
   sources: RetrievalSource[];
 }
 
+function getConfiguredRagTimeoutMs(override?: number): number {
+  if (override !== undefined) return override;
+  const envVal = Number(process.env.RAG_TIMEOUT_MS);
+  return Number.isFinite(envVal) && envVal >= 500 ? envVal : 6000;
+}
+
+/**
+ * Warms up the local embedding model and ensures the nutrition corpus is seeded
+ * outside the critical path of user requests.
+ */
+export async function warmUpRag(): Promise<{ durationMs: number }> {
+  const start = Date.now();
+  await Promise.all([warmUpEmbeddingModel(), ensureNutritionKnowledgeSeeded()]);
+  return { durationMs: Date.now() - start };
+}
+
 /**
  * Evidence-aware hybrid retrieval pipeline with graceful timeout & local fallback.
  */
@@ -39,7 +55,7 @@ export async function retrieveNutritionKnowledge(options: {
   minRelevance?: number;
   timeoutMs?: number;
 }): Promise<RetrievalResult> {
-  const timeoutMs = options.timeoutMs ?? 4500;
+  const timeoutMs = getConfiguredRagTimeoutMs(options.timeoutMs);
 
   const runRetrieval = async (): Promise<RetrievalResult> => {
     await connectDB();

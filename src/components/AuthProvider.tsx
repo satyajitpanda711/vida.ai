@@ -135,7 +135,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [apiFetch]);
 
   useEffect(() => {
-    void refreshUser();
+    const timer = setTimeout(() => {
+      void refreshUser();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [refreshUser]);
 
   const logout = useCallback(async () => {

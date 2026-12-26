@@ -53,42 +53,51 @@ export async function ingestNutritionDocument(
   const cleaned = cleanDocumentText(doc.content);
   const chunks = await splitter.splitText(cleaned);
 
-  await NutritionKnowledge.deleteMany({ 'metadata.documentId': doc.documentId });
-
   const verifiedAt = doc.lastVerifiedAt ? new Date(doc.lastVerifiedAt) : new Date();
-  const docsToInsert = [];
+  const validChunks = chunks.map((c) => c.trim()).filter(Boolean);
+  const embeddings = await Promise.all(validChunks.map((chunkText) => embedPassage(chunkText)));
 
-  for (let i = 0; i < chunks.length; i++) {
-    const chunkText = chunks[i].trim();
-    if (!chunkText) continue;
-    const embedding = await embedPassage(chunkText);
-    docsToInsert.push({
-      content: chunkText,
-      metadata: {
-        documentId: doc.documentId,
-        title: doc.title,
-        source: doc.source,
-        sourceName: doc.sourceName ?? doc.source,
-        sourceUrl: doc.sourceUrl,
-        evidenceTier: doc.evidenceTier ?? 'tier_3_reference',
-        publicationDate: doc.publicationDate,
-        lastVerifiedAt: verifiedAt,
-        category: doc.category,
-        language: doc.language ?? 'en',
-        version: doc.version ?? 1,
-        chunkIndex: i,
+  const ops = validChunks.map((chunkText, i) => ({
+    updateOne: {
+      filter: {
+        'metadata.documentId': doc.documentId,
+        'metadata.chunkIndex': i,
       },
-      embedding,
-    });
-  }
+      update: {
+        $set: {
+          content: chunkText,
+          metadata: {
+            documentId: doc.documentId,
+            title: doc.title,
+            source: doc.source,
+            sourceName: doc.sourceName ?? doc.source,
+            sourceUrl: doc.sourceUrl,
+            evidenceTier: doc.evidenceTier ?? 'tier_3_reference',
+            publicationDate: doc.publicationDate,
+            lastVerifiedAt: verifiedAt,
+            category: doc.category,
+            language: doc.language ?? 'en',
+            version: doc.version ?? 1,
+            chunkIndex: i,
+          },
+          embedding: embeddings[i],
+        },
+      },
+      upsert: true,
+    },
+  }));
 
-  if (docsToInsert.length > 0) {
-    await NutritionKnowledge.insertMany(docsToInsert);
+  if (ops.length > 0) {
+    await NutritionKnowledge.bulkWrite(ops, { ordered: false });
   }
+  await NutritionKnowledge.deleteMany({
+    'metadata.documentId': doc.documentId,
+    'metadata.chunkIndex': { $gte: ops.length },
+  });
 
   return {
     documentId: doc.documentId,
-    chunksInserted: docsToInsert.length,
+    chunksInserted: ops.length,
   };
 }
 
@@ -196,36 +205,53 @@ export const DEFAULT_NUTRITION_CORPUS: KnowledgeDocumentInput[] = [
   },
 ];
 
-let corpusSeededOnce = false;
+declare global {
+  var vidaRagSeeded: boolean | undefined;
+  var vidaRagSeedPromise: Promise<void> | undefined;
+}
 
 /**
- * Ensures the default nutrition corpus is ingested and up-to-date (backward compatible
- * with legacy documents while upgrading/adding new domain documents).
+ * Ensures the default nutrition corpus is ingested and up-to-date.
+ * Uses a global singleton promise to prevent duplicate concurrent seeding and
+ * skips embedding completely when all corpus versions are already persisted.
  */
 export async function ensureNutritionKnowledgeSeeded(): Promise<void> {
-  if (corpusSeededOnce) return;
-  await connectDB();
-
-  const existingDocs = await NutritionKnowledge.find(
-    { 'metadata.documentId': { $in: DEFAULT_NUTRITION_CORPUS.map((d) => d.documentId) } },
-    { 'metadata.documentId': 1, 'metadata.version': 1 }
-  ).lean();
-
-  const existingVersionMap = new Map<string, number>();
-  for (const d of existingDocs) {
-    const id = d.metadata?.documentId;
-    const ver = d.metadata?.version ?? 1;
-    if (id) {
-      existingVersionMap.set(id, Math.max(existingVersionMap.get(id) ?? 0, ver));
-    }
+  if (global.vidaRagSeeded) return;
+  if (global.vidaRagSeedPromise) {
+    return global.vidaRagSeedPromise;
   }
 
-  for (const doc of DEFAULT_NUTRITION_CORPUS) {
-    const currentVer = existingVersionMap.get(doc.documentId) ?? 0;
-    if (currentVer < (doc.version ?? 1)) {
-      await ingestNutritionDocument(doc);
-    }
-  }
+  global.vidaRagSeedPromise = (async () => {
+    try {
+      await connectDB();
 
-  corpusSeededOnce = true;
+      const existingDocs = await NutritionKnowledge.find(
+        { 'metadata.documentId': { $in: DEFAULT_NUTRITION_CORPUS.map((d) => d.documentId) } },
+        { 'metadata.documentId': 1, 'metadata.version': 1 }
+      ).lean();
+
+      const existingVersionMap = new Map<string, number>();
+      for (const d of existingDocs) {
+        const id = d.metadata?.documentId;
+        const ver = d.metadata?.version ?? 1;
+        if (id) {
+          existingVersionMap.set(id, Math.max(existingVersionMap.get(id) ?? 0, ver));
+        }
+      }
+
+      const staleOrMissing = DEFAULT_NUTRITION_CORPUS.filter(
+        (doc) => (existingVersionMap.get(doc.documentId) ?? 0) < (doc.version ?? 1)
+      );
+
+      for (const doc of staleOrMissing) {
+        await ingestNutritionDocument(doc);
+      }
+
+      global.vidaRagSeeded = true;
+    } finally {
+      global.vidaRagSeedPromise = undefined;
+    }
+  })();
+
+  return global.vidaRagSeedPromise;
 }

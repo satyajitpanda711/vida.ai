@@ -10,9 +10,12 @@ type FeatureExtractor = (
 
 declare global {
   var vidaEmbeddingPipelinePromise: Promise<FeatureExtractor> | undefined;
+  var vidaQueryEmbeddingCache: Map<string, number[]> | undefined;
 }
 
-async function getExtractor(): Promise<FeatureExtractor> {
+const MAX_QUERY_CACHE_SIZE = 128;
+
+export async function getExtractor(): Promise<FeatureExtractor> {
   if (!global.vidaEmbeddingPipelinePromise) {
     global.vidaEmbeddingPipelinePromise = pipeline(
       'feature-extraction',
@@ -20,6 +23,13 @@ async function getExtractor(): Promise<FeatureExtractor> {
     ) as unknown as Promise<FeatureExtractor>;
   }
   return global.vidaEmbeddingPipelinePromise;
+}
+
+/**
+ * Pre-loads the local E5 embedding model into memory without blocking request handlers.
+ */
+export async function warmUpEmbeddingModel(): Promise<void> {
+  await getExtractor();
 }
 
 /**
@@ -35,15 +45,35 @@ export async function embedPassage(text: string): Promise<number[]> {
 }
 
 /**
- * Generates a 384-dim normalized E5 query embedding for user questions.
+ * Generates (or returns cached) 384-dim normalized E5 query embedding for user questions.
  */
 export async function embedQuery(text: string): Promise<number[]> {
+  const normalized = text.trim().toLowerCase();
+  if (!global.vidaQueryEmbeddingCache) {
+    global.vidaQueryEmbeddingCache = new Map<string, number[]>();
+  }
+
+  const cached = global.vidaQueryEmbeddingCache.get(normalized);
+  if (cached) {
+    return cached;
+  }
+
   const extractor = await getExtractor();
   const output = await extractor(`query: ${text.trim()}`, {
     pooling: 'mean',
     normalize: true,
   });
-  return Array.from(output.data);
+  const vec = Array.from(output.data);
+
+  if (global.vidaQueryEmbeddingCache.size >= MAX_QUERY_CACHE_SIZE) {
+    const oldestKey = global.vidaQueryEmbeddingCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      global.vidaQueryEmbeddingCache.delete(oldestKey);
+    }
+  }
+  global.vidaQueryEmbeddingCache.set(normalized, vec);
+
+  return vec;
 }
 
 /**
