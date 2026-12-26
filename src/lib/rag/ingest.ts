@@ -1,13 +1,28 @@
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { connectDB } from '@/lib/mongodb';
-import { NutritionKnowledge } from '@/models/NutritionKnowledge';
+import { NutritionKnowledge, type EvidenceTier } from '@/models/NutritionKnowledge';
 import { embedPassage } from '@/lib/rag/embeddings';
+
+export type KnowledgeCategory =
+  | 'macronutrients'
+  | 'micronutrients'
+  | 'ingredients'
+  | 'allergens'
+  | 'food_processing'
+  | 'indian_nutrition'
+  | 'food_safety'
+  | 'dietary_requirements';
 
 export interface KnowledgeDocumentInput {
   documentId: string;
   title: string;
   source: string;
-  category: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  evidenceTier?: EvidenceTier;
+  publicationDate?: string;
+  lastVerifiedAt?: string;
+  category: KnowledgeCategory | string;
   language?: string;
   version?: number;
   content: string;
@@ -28,7 +43,7 @@ function cleanDocumentText(raw: string): string {
 
 /**
  * Cleans, chunks with LangChain RecursiveCharacterTextSplitter, embeds with E5,
- * and upserts versioned chunks into the `nutrition_knowledge` MongoDB collection.
+ * and upserts versioned chunks with evidence metadata into `nutrition_knowledge`.
  */
 export async function ingestNutritionDocument(
   doc: KnowledgeDocumentInput
@@ -38,10 +53,11 @@ export async function ingestNutritionDocument(
   const cleaned = cleanDocumentText(doc.content);
   const chunks = await splitter.splitText(cleaned);
 
-  // Remove stale chunks for this documentId before inserting updated version
   await NutritionKnowledge.deleteMany({ 'metadata.documentId': doc.documentId });
 
+  const verifiedAt = doc.lastVerifiedAt ? new Date(doc.lastVerifiedAt) : new Date();
   const docsToInsert = [];
+
   for (let i = 0; i < chunks.length; i++) {
     const chunkText = chunks[i].trim();
     if (!chunkText) continue;
@@ -52,6 +68,11 @@ export async function ingestNutritionDocument(
         documentId: doc.documentId,
         title: doc.title,
         source: doc.source,
+        sourceName: doc.sourceName ?? doc.source,
+        sourceUrl: doc.sourceUrl,
+        evidenceTier: doc.evidenceTier ?? 'tier_3_reference',
+        publicationDate: doc.publicationDate,
+        lastVerifiedAt: verifiedAt,
         category: doc.category,
         language: doc.language ?? 'en',
         version: doc.version ?? 1,
@@ -73,64 +94,138 @@ export async function ingestNutritionDocument(
 
 export const DEFAULT_NUTRITION_CORPUS: KnowledgeDocumentInput[] = [
   {
-    documentId: 'icmr-nin-protein-india-2024',
-    title: 'ICMR-NIN Indian Protein & Vegetarian Pairing Guidelines',
-    source: 'ICMR-NIN Dietary Guidelines for Indians',
-    category: 'protein',
+    documentId: 'icmr-nin-macronutrients-2024',
+    title: 'ICMR-NIN Protein & Macronutrient Pairing Guidelines',
+    source: 'ICMR-NIN Dietary Guidelines for Indians (2024)',
+    sourceName: 'ICMR-NIN',
+    sourceUrl: 'https://www.nin.res.in/dietaryguidelines/index.html',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2024',
+    category: 'macronutrients',
     language: 'en',
-    version: 1,
-    content: `Adults need roughly 0.83g of protein per kg body weight for maintenance, while strength-training and fat-loss individuals benefit from 1.4g to 1.8g per kg body weight to preserve lean muscle mass. In Indian vegetarian diets, cereal-pulse combinations such as dal with roti or rice, rajma chawal, or khichdi improve amino acid completeness. Budget-friendly high-protein Indian options include boiled eggs (6g protein each), paneer (18g per 100g), soya chunks (52g per 100g dry), roasted chana (19g per 100g), curd/dahi, and sprouted moong.`,
+    version: 2,
+    content: `Adults require roughly 0.83g of protein per kg body weight per day for baseline maintenance, while physically active individuals and those in fat-loss phases benefit from 1.2g to 1.8g per kg body weight to preserve lean mass and improve satiety. In Indian diets, pairing cereals with pulses (such as dal with roti or rice, rajma chawal, or khichdi) complements limiting amino acids like lysine and methionine. Complex carbohydrates with dietary fiber slow post-meal glucose spikes, whereas refined carbohydrates and free sugars digest rapidly.`,
   },
   {
-    documentId: 'who-sugar-sodium-thresholds',
-    title: 'WHO Free Sugars & Sodium Intake Thresholds',
-    source: 'World Health Organization (WHO)',
-    category: 'guidelines',
+    documentId: 'icmr-nin-micronutrients-2024',
+    title: 'ICMR-NIN Micronutrients & Bioavailability in Indian Diets',
+    source: 'ICMR-NIN Dietary Guidelines for Indians (2024)',
+    sourceName: 'ICMR-NIN',
+    sourceUrl: 'https://www.nin.res.in/dietaryguidelines/index.html',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2024',
+    category: 'micronutrients',
     language: 'en',
     version: 1,
-    content: `The WHO recommends limiting free sugars to less than 10% of total daily energy intake, with a conditional recommendation below 5% (roughly 25g or 6 teaspoons per day) for additional health benefits. Packaged foods exceeding 22.5g sugar per 100g are considered very high in sugar. For sodium, adults should consume less than 2,000mg sodium per day (under 5g salt) to reduce hypertension and cardiovascular risk; packaged items above 600mg sodium per 100g are classified as high sodium.`,
+    content: `Plant-based non-heme iron from lentils, spinach, and millets has lower bioavailability than heme iron, but pairing iron-rich meals with vitamin C sources such as lemon juice, amla, or tomatoes significantly enhances absorption. Conversely, drinking tea or coffee immediately with meals inhibits non-heme iron uptake due to tannins and polyphenols. Vitamin B12 is naturally absent in unfortified plant foods, making fortified dairy, eggs, or supplementation important for strict vegetarians and vegans.`,
+  },
+  {
+    documentId: 'ingredients-fats-sweeteners-emulsifiers',
+    title: 'Common Packaged Food Ingredients: Oils, Sugars & Emulsifiers',
+    source: 'WHO / FAO / FSSAI Ingredient Reference',
+    sourceName: 'WHO & FSSAI',
+    evidenceTier: 'tier_2_peer_reviewed',
+    publicationDate: '2023',
+    category: 'ingredients',
+    language: 'en',
+    version: 1,
+    content: `Palm oil is high in saturated fatty acids (roughly 50% palmitic acid); frequent high intake raises LDL cholesterol compared to unsaturated oils like mustard, groundnut, or olive oil. Refined wheat flour (maida) removes bran and germ, lowering fiber and micronutrients compared to whole wheat atta. Emulsifiers such as soy lecithin (E322) stabilize oil-water mixtures in chocolate and spreads and are generally recognized as safe at typical food levels, though ultra-processed formulations combining emulsifiers, palm oil, and refined sugar are calorie-dense and low in satiety.`,
+  },
+  {
+    documentId: 'fssai-codex-allergen-guidance',
+    title: 'FSSAI & Codex Major Food Allergens & Label Safety',
+    source: 'FSSAI Labelling & Display Regulations / Codex Alimentarius',
+    sourceName: 'FSSAI & Codex',
+    sourceUrl: 'https://www.fssai.gov.in/',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2022',
+    category: 'allergens',
+    language: 'en',
+    version: 1,
+    content: `Major food allergens requiring clear declaration include cereals containing gluten (wheat, barley, rye), milk and dairy (whey, casein, lactose), soybeans (soy lecithin, soy protein), peanuts, tree nuts (hazelnuts, almonds, cashews), eggs, fish, and crustacean shellfish. Allergen safety cannot be inferred when an ingredient list is missing, truncated, or unverified; cross-contamination ("may contain") warnings must be checked directly on physical packaging.`,
   },
   {
     documentId: 'nova-processing-classification',
-    title: 'NOVA Food Processing & Additive Risk Guide',
+    title: 'NOVA Food Processing & Ultra-Processed Food Guide',
     source: 'FAO / NOVA Classification System',
-    category: 'processing',
+    sourceName: 'FAO / NOVA',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2019',
+    category: 'food_processing',
     language: 'en',
-    version: 1,
-    content: `NOVA Group 1 includes unprocessed or minimally processed foods like fresh fruits, vegetables, eggs, milk, grains, and pulses. NOVA Group 3 covers processed foods with simple culinary ingredients. NOVA Group 4 represents ultra-processed foods made with industrial formulations, emulsifiers, artificial sweeteners, hydrogenated oils, and flavor enhancers. Regular high intake of NOVA 4 foods is associated with higher calorie density, lower satiety, and metabolic risk.`,
+    version: 2,
+    content: `NOVA Group 1 includes unprocessed or minimally processed foods like fresh fruits, vegetables, eggs, milk, grains, and pulses. NOVA Group 3 covers processed foods with simple culinary ingredients such as salt, oil, or sugar. NOVA Group 4 represents ultra-processed foods made with industrial formulations, emulsifiers, artificial sweeteners, hydrogenated oils, and flavor enhancers. Regular high intake of NOVA 4 foods is associated with higher calorie density, faster eating rates, lower satiety, and increased cardiometabolic risk.`,
   },
   {
-    documentId: 'fiber-glycemic-satiety',
-    title: 'Dietary Fiber, Satiety & Blood Sugar Control',
-    source: 'Clinical Nutrition Evidence Summary',
-    category: 'carbs_fiber',
+    documentId: 'ifct-indian-whole-foods-2017',
+    title: 'IFCT 2017 Indian Whole Foods & Hostel Protein Options',
+    source: 'IFCT 2017 (ICMR-NIN Indian Food Composition Tables)',
+    sourceName: 'IFCT 2017 / ICMR-NIN',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2017',
+    category: 'indian_nutrition',
     language: 'en',
-    version: 1,
-    content: `Adults should aim for 25g to 38g of dietary fiber daily. Foods containing at least 6g fiber per 100g are high-fiber sources, while 3g per 100g is a good source. Pairing refined carbohydrates with fiber, protein, or healthy fats slows gastric emptying and blunts post-meal blood glucose spikes. In Indian meals, adding a katori of salad, flaxseeds, whole millets (ragi, jowar, bajra), or whole legumes significantly improves glycemic response and satiety during fat loss.`,
+    version: 2,
+    content: `IFCT 2017 provides composition data for 542 Indian foods. Practical, affordable Indian protein sources include paneer (~18g protein per 100g), boiled eggs (~6g per egg), soya chunks (~52g per 100g dry), roasted chana (~19g per 100g), sprouted moong, and dahi/curd. Whole millets such as ragi (rich in calcium), jowar, and bajra offer higher fiber and micronutrients than polished white rice.`,
   },
   {
-    documentId: 'hostel-budget-protein-hacks',
-    title: 'Hostel & Mess Budget Protein Optimization',
-    source: 'VIDA AI Indian Campus Nutrition Guide',
-    category: 'hostel_mess',
+    documentId: 'who-fssai-food-safety-limits',
+    title: 'WHO Sodium Limits & FSSAI Trans-Fat / Oil Reuse Safety',
+    source: 'WHO & FSSAI Food Safety Guidelines',
+    sourceName: 'WHO & FSSAI',
+    sourceUrl: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2023',
+    category: 'food_safety',
     language: 'en',
     version: 1,
-    content: `Hostel mess meals are often carbohydrate-heavy (rice, roti, potato) and lower in protein, typically providing 12g to 18g protein per meal. Practical, zero-cooking add-ons under 30 INR include 2 boiled eggs (+12g protein), 200g plain curd/dahi (+7g protein), 50g roasted chana (+10g protein), 100g raw paneer cubes (+18g protein), or 1 scoop whey protein (+24g protein). Limiting deep-fried mess sides like puri, samosa, or excess potato fry while taking an extra serving of dal or rajma keeps calories controlled.`,
+    content: `The WHO recommends keeping sodium intake below 2,000mg per day (under 5g salt) to lower blood pressure and cardiovascular risk; packaged foods above 600mg sodium per 100g are considered high sodium. FSSAI caps industrial trans fats in oils and foods at 2% because trans fats raise LDL and lower HDL cholesterol. Repeatedly reheating cooking oil at high temperatures generates polar compounds and aldehydes and should be avoided.`,
+  },
+  {
+    documentId: 'who-sugar-dietary-requirements',
+    title: 'WHO Free Sugars & Goal-Specific Dietary Requirements',
+    source: 'World Health Organization (WHO) Healthy Diet Guidelines',
+    sourceName: 'WHO',
+    sourceUrl: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet',
+    evidenceTier: 'tier_1_guideline',
+    publicationDate: '2023',
+    category: 'dietary_requirements',
+    language: 'en',
+    version: 2,
+    content: `The WHO recommends limiting free sugars to less than 10% of total daily energy intake, with a conditional recommendation below 5% (roughly 25g or 6 teaspoons per day) for additional health benefits. Packaged foods exceeding 22.5g sugar per 100g are considered very high in sugar. For weight management and glycemic control, prioritizing protein, fiber (25–35g/day), and minimally processed meals supports steady energy without restrictive extremes.`,
   },
 ];
 
-/**
- * Seeds the default nutrition knowledge base if `nutrition_knowledge` is empty.
- */
-export async function ensureNutritionKnowledgeSeeded(): Promise<number> {
-  await connectDB();
-  const count = await NutritionKnowledge.countDocuments();
-  if (count > 0) return count;
+let corpusSeededOnce = false;
 
-  let total = 0;
-  for (const doc of DEFAULT_NUTRITION_CORPUS) {
-    const res = await ingestNutritionDocument(doc);
-    total += res.chunksInserted;
+/**
+ * Ensures the default nutrition corpus is ingested and up-to-date (backward compatible
+ * with legacy documents while upgrading/adding new domain documents).
+ */
+export async function ensureNutritionKnowledgeSeeded(): Promise<void> {
+  if (corpusSeededOnce) return;
+  await connectDB();
+
+  const existingDocs = await NutritionKnowledge.find(
+    { 'metadata.documentId': { $in: DEFAULT_NUTRITION_CORPUS.map((d) => d.documentId) } },
+    { 'metadata.documentId': 1, 'metadata.version': 1 }
+  ).lean();
+
+  const existingVersionMap = new Map<string, number>();
+  for (const d of existingDocs) {
+    const id = d.metadata?.documentId;
+    const ver = d.metadata?.version ?? 1;
+    if (id) {
+      existingVersionMap.set(id, Math.max(existingVersionMap.get(id) ?? 0, ver));
+    }
   }
-  return total;
+
+  for (const doc of DEFAULT_NUTRITION_CORPUS) {
+    const currentVer = existingVersionMap.get(doc.documentId) ?? 0;
+    if (currentVer < (doc.version ?? 1)) {
+      await ingestNutritionDocument(doc);
+    }
+  }
+
+  corpusSeededOnce = true;
 }

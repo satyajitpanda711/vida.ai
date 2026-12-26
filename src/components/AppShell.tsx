@@ -3,36 +3,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import {
   ArrowLeftRight,
-  ArrowRight,
+  ArrowUpRight,
   BarChart3,
-  Bell,
   BookOpen,
   Bot,
   CalendarDays,
-  ChevronRight,
-  Crown,
   Home,
-  Leaf,
   LogIn,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScanBarcode,
   Search,
+  Sparkles,
   Terminal,
   User,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: Home },
-  { href: '/scan', label: 'Scan Product', icon: ScanBarcode },
-  { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
+const PRIMARY_NAV_ITEMS = [
+  { href: '/', label: 'Home', icon: Home },
+  { href: '/tracker', label: 'Journal', icon: BookOpen },
+  { href: '/scan', label: 'Analyze', icon: Sparkles, isPrimaryAction: true },
+  { href: '/reports', label: 'Insights', icon: BarChart3 },
+  { href: '/profile', label: 'Profile', icon: User },
+];
+
+const SECONDARY_NAV_ITEMS = [
   { href: '/planner', label: 'Meal Planner', icon: CalendarDays },
   { href: '/assistant', label: 'AI Companion', icon: Bot },
-  { href: '/tracker', label: 'My Journal', icon: BookOpen },
-  { href: '/reports', label: 'Reports', icon: BarChart3 },
-  { href: '/profile', label: 'Profile', icon: User },
+  { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
   { href: '/api-workbench', label: 'API Console', icon: Terminal },
 ];
 
@@ -47,7 +48,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, sidebarCollapsed, toggleSidebar } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [liveResults, setLiveResults] = useState<
     Array<{
@@ -80,8 +81,6 @@ export function AppShell({
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2 || /^\d{4,14}$/.test(q)) {
-      setLiveResults([]);
-      setLiveSearching(false);
       return;
     }
 
@@ -125,6 +124,7 @@ export function AppShell({
     e.preventDefault();
     const cleaned = searchQuery.trim();
     if (!cleaned) return;
+    setShowDropdown(false);
     if (/^\d{4,14}$/.test(cleaned)) {
       router.push(`/product/${encodeURIComponent(cleaned)}`);
     } else {
@@ -135,21 +135,64 @@ export function AppShell({
   return (
     <div className="vida-app-wrapper" style={shellStyles.wrapper}>
       <div className="vida-app-frame" style={shellStyles.frame}>
-        {/* Dark Forest-Green Sidebar */}
-        <aside className="vida-desktop-only" style={shellStyles.sidebar}>
+        {/* Editorial Left Sidebar (Desktop) */}
+        <aside
+          className="vida-desktop-only"
+          style={{
+            ...shellStyles.sidebar,
+            width: sidebarCollapsed ? 68 : 236,
+            padding: sidebarCollapsed ? '20px 10px' : '24px 16px',
+          }}
+        >
           <div>
-            <Link href="/" style={shellStyles.brand}>
-              <div style={shellStyles.logoIcon}>
-                <Leaf size={19} color="#8CE05A" fill="#8CE05A" />
-              </div>
-              <div>
-                <div style={shellStyles.brandText}>Vida AI</div>
-                <div style={shellStyles.brandSub}>Your AI Nutritionist</div>
-              </div>
+            <div
+              style={{
+                ...shellStyles.brandRow,
+                justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+                flexDirection: sidebarCollapsed ? 'column' : 'row',
+                gap: sidebarCollapsed ? 10 : 8,
+              }}
+            >
+              <Link href="/" style={shellStyles.brand} title="Vida.ai">
+                <span style={shellStyles.brandMark} aria-hidden="true">
+                  V
+                </span>
+                {!sidebarCollapsed && (
+                  <div>
+                    <div style={shellStyles.brandText}>Vida.ai</div>
+                    <div style={shellStyles.brandSub}>Food Intelligence</div>
+                  </div>
+                )}
+              </Link>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                style={shellStyles.collapseBtn}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
+            </div>
+
+            {/* Central Analyze Action */}
+            <Link
+              href="/scan"
+              title="Analyze Food"
+              style={{
+                ...shellStyles.analyzeCta,
+                justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                padding: sidebarCollapsed ? '12px 0' : '12px 14px',
+              }}
+            >
+              <ScanBarcode size={16} />
+              {!sidebarCollapsed && <span style={{ flex: 1 }}>Analyze Food</span>}
+              {!sidebarCollapsed && <ArrowUpRight size={15} />}
             </Link>
 
-            <nav style={shellStyles.nav}>
-              {NAV_ITEMS.map((item) => {
+            {!sidebarCollapsed && <div style={shellStyles.sectionDivider}>NAVIGATION</div>}
+            <nav style={shellStyles.nav} aria-label="Primary navigation">
+              {PRIMARY_NAV_ITEMS.filter((i) => !i.isPrimaryAction).map((item) => {
                 const Icon = item.icon;
                 const isActive =
                   item.href === '/'
@@ -157,107 +200,114 @@ export function AppShell({
                     : pathname.startsWith(item.href);
 
                 return (
-                  <Link key={item.href} href={item.href} style={shellStyles.navLink}>
-                    {isActive && (
-                      <motion.div
-                        layoutId="sidebarActivePill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        style={shellStyles.activePill}
-                      />
-                    )}
-                    <span
-                      style={{
-                        ...shellStyles.navInner,
-                        color: isActive ? '#FFFFFF' : '#C6D8CC',
-                        fontWeight: isActive ? 600 : 500,
-                      }}
-                    >
-                      <Icon
-                        size={17}
-                        strokeWidth={isActive ? 2.2 : 1.8}
-                        color={isActive ? '#FFFFFF' : '#9EB8A7'}
-                      />
-                      <span style={{ flex: 1 }}>{item.label}</span>
-                      {isActive && <ChevronRight size={14} color="#D4E8DA" />}
-                    </span>
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    style={{
+                      ...shellStyles.navLink,
+                      justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                      padding: sidebarCollapsed ? '10px 0' : '10px 12px',
+                      background: isActive ? '#111111' : 'transparent',
+                      color: isActive ? '#FFFFFF' : '#111111',
+                      borderColor: isActive ? '#111111' : 'transparent',
+                    }}
+                  >
+                    <Icon
+                      size={17}
+                      strokeWidth={1.75}
+                      color={isActive ? '#FFFFFF' : '#6E6E6B'}
+                    />
+                    {!sidebarCollapsed && <span style={{ flex: 1 }}>{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {!sidebarCollapsed ? (
+              <div style={shellStyles.sectionDivider}>MORE TOOLS</div>
+            ) : (
+              <div style={shellStyles.collapsedDivider} />
+            )}
+            <nav style={shellStyles.nav} aria-label="Secondary tools">
+              {SECONDARY_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname.startsWith(item.href);
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    style={{
+                      ...shellStyles.navLink,
+                      justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                      padding: sidebarCollapsed ? '10px 0' : '10px 12px',
+                      background: isActive ? '#F5F5F3' : 'transparent',
+                      color: isActive ? '#111111' : '#6E6E6B',
+                      borderColor: isActive ? '#D4D4D0' : 'transparent',
+                      fontSize: 13,
+                    }}
+                  >
+                    <Icon
+                      size={16}
+                      strokeWidth={1.75}
+                      color={isActive ? '#111111' : '#6E6E6B'}
+                    />
+                    {!sidebarCollapsed && <span style={{ flex: 1 }}>{item.label}</span>}
                   </Link>
                 );
               })}
             </nav>
           </div>
 
-          {/* Go Premium Card */}
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <motion.div
-              whileHover={{ y: -2 }}
-              transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-              style={shellStyles.premiumCard}
-            >
-              <div style={shellStyles.premiumHeader}>
-                <Crown size={15} color="#F5B942" fill="#F5B942" />
-                <span style={{ fontWeight: 700, fontSize: 13.5, color: '#FFFFFF' }}>
-                  Go Premium
-                </span>
-              </div>
-              <p style={shellStyles.premiumDesc}>
-                Unlock personalized AI insights, weekly reports and more.
+          {/* Editorial Olive Footnote */}
+          {!sidebarCollapsed && (
+            <div style={shellStyles.sidebarNote}>
+              <div style={shellStyles.sidebarNoteLabel}>EVIDENCE-BACKED</div>
+              <p style={shellStyles.sidebarNoteText}>
+                Nutritional estimates pair serving assumptions with deterministic ingredient checks.
               </p>
-              <Link href="/reports" style={shellStyles.premiumBtn}>
-                <span>Upgrade</span>
-                <ArrowRight size={13} />
-              </Link>
-            </motion.div>
-          </div>
-
-          {/* Botanical Leaves framing Sidebar bottom-left */}
-          <svg
-            style={shellStyles.sidebarLeaves}
-            width="180"
-            height="190"
-            viewBox="0 0 180 190"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M140 190C132 140 144 95 176 58C152 92 148 138 156 190H140Z"
-              fill="#3A6E47"
-              fillOpacity="0.55"
-            />
-            <path
-              d="M105 190C96 150 116 110 156 88C134 115 118 148 122 190H105Z"
-              fill="#4E8A57"
-              fillOpacity="0.5"
-            />
-            <path
-              d="M42 190C46 145 78 120 120 122C90 135 66 156 62 190H42Z"
-              fill="#2E5B3B"
-              fillOpacity="0.7"
-            />
-            <path
-              d="M12 190C18 152 50 138 86 150C56 154 34 168 30 190H12Z"
-              fill="#5D9B5E"
-              fillOpacity="0.45"
-            />
-          </svg>
+            </div>
+          )}
         </aside>
 
-        {/* Main Content */}
+        {/* Main Content Column */}
         <div style={shellStyles.mainCol}>
-          {/* Top Header */}
-          <header style={shellStyles.header}>
+          {/* Sticky Mobile Header */}
+          <header className="vida-mobile-only" style={shellStyles.mobileHeader}>
+            <Link href="/scan" aria-label="Analyze food" style={{ color: '#111111' }}>
+              <ScanBarcode size={20} strokeWidth={1.75} />
+            </Link>
+            <Link href="/" style={shellStyles.mobileBrand}>
+              Vida.ai
+            </Link>
+            {!loading && user ? (
+              <Link href="/profile" style={shellStyles.mobileAvatar} title={user.name}>
+                {user.name.slice(0, 1).toUpperCase()}
+              </Link>
+            ) : (
+              <Link href="/login" style={shellStyles.mobileSignIn}>
+                Sign in
+              </Link>
+            )}
+          </header>
+
+          {/* Desktop Editorial Header */}
+          <header className="vida-desktop-only" style={shellStyles.header}>
             <div>
               <h1 style={shellStyles.greeting}>
-                {title ?? (user ? `Hi, ${firstName} 👋` : 'Welcome to Vida AI 👋')}
+                {title ?? (user ? `Daily Food Intelligence — ${firstName}` : 'Daily Food Intelligence')}
               </h1>
               <p style={shellStyles.tagline}>
-                {subtitle ?? 'Know what you eat. Understand what it does.'}
+                {subtitle ?? 'Analyze what you eat, understand ingredients, and make better food choices.'}
               </p>
             </div>
 
             <div style={shellStyles.headerRight}>
               <div style={{ position: 'relative' }}>
                 <form onSubmit={handleSearchSubmit} style={shellStyles.searchWrap}>
-                  <Search size={15} color="#9CA3AF" />
+                  <Search size={15} color="#6E6E6B" />
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -266,13 +316,23 @@ export function AppShell({
                       if (liveResults.length > 0) setShowDropdown(true);
                     }}
                     onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      if (e.target.value.trim().length >= 2) setShowDropdown(true);
+                      const val = e.target.value;
+                      setSearchQuery(val);
+                      const cleaned = val.trim();
+                      if (cleaned.length < 2 || /^\d{4,14}$/.test(cleaned)) {
+                        setLiveResults([]);
+                        setLiveSearching(false);
+                        setShowDropdown(false);
+                      } else {
+                        setShowDropdown(true);
+                      }
                     }}
-                    placeholder="Search product name or barcode..."
+                    placeholder="Search food or barcode..."
                     style={shellStyles.searchInput}
                   />
-                  <span style={shellStyles.kbd}>Ctrl K</span>
+                  <span className="font-mono-tabular" style={shellStyles.kbd}>
+                    Ctrl K
+                  </span>
                 </form>
 
                 {showDropdown && searchQuery.trim().length >= 2 && (
@@ -289,8 +349,10 @@ export function AppShell({
                           onClick={() => setShowDropdown(false)}
                           style={shellStyles.dropdownItem}
                         >
-                          <div style={{ fontWeight: 600, fontSize: 13 }}>{item.name}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          <div style={{ fontWeight: 600, fontSize: 13, color: '#111111' }}>
+                            {item.name}
+                          </div>
+                          <div style={{ fontSize: 12, color: '#6E6E6B' }}>
                             {item.brand}
                             {item.caloriesPer100g !== null
                               ? ` · ${item.caloriesPer100g} kcal/100g`
@@ -303,18 +365,13 @@ export function AppShell({
                 )}
               </div>
 
-              <Link href="/reports" style={shellStyles.bellBtn} aria-label="Reports">
-                <Bell size={17} color="#3F3F46" />
-                <span style={shellStyles.bellDot} />
-              </Link>
-
               {!loading && user ? (
                 <Link href="/profile" style={shellStyles.avatarBtn} title={user.name}>
                   <span>{user.name.slice(0, 1).toUpperCase()}</span>
                 </Link>
               ) : (
                 <Link href="/login" style={shellStyles.loginPill}>
-                  <LogIn size={15} />
+                  <LogIn size={14} />
                   <span>Sign In</span>
                 </Link>
               )}
@@ -323,81 +380,54 @@ export function AppShell({
 
           {/* Page Body */}
           <main style={shellStyles.content}>{children}</main>
-
-          {/* Subtle Botanical Hills & Leaves on Main Canvas */}
-          <svg
-            style={shellStyles.canvasHills}
-            viewBox="0 0 1100 110"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0,110 L0,78 Q220,34 460,72 T900,52 L1100,66 L1100,110 Z"
-              fill="#DCE8D4"
-              fillOpacity="0.45"
-            />
-            <path
-              d="M320,110 Q560,48 820,76 T1100,40 L1100,110 Z"
-              fill="#CFE0C6"
-              fillOpacity="0.4"
-            />
-          </svg>
-          <svg
-            className="vida-desktop-only"
-            style={shellStyles.canvasLeaves}
-            width="150"
-            height="150"
-            viewBox="0 0 150 150"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M148 148C136 105 112 72 74 52C102 78 122 108 130 148H148Z"
-              fill="#5A8F56"
-              fillOpacity="0.45"
-            />
-            <path
-              d="M126 148C124 102 132 60 150 28C138 64 134 106 140 148H126Z"
-              fill="#3F7045"
-              fillOpacity="0.5"
-            />
-            <path
-              d="M108 148C94 118 68 102 36 102C68 112 88 126 94 148H108Z"
-              fill="#78AA6D"
-              fillOpacity="0.4"
-            />
-          </svg>
         </div>
       </div>
 
-      {/* Mobile Bottom Nav */}
-      <nav className="vida-mobile-only" style={shellStyles.mobileNav}>
-        {NAV_ITEMS.slice(0, 5).map((item) => {
+      {/* Fixed 5-Destination Mobile Bottom Nav */}
+      <nav className="vida-mobile-only" aria-label="Primary navigation" style={shellStyles.mobileNav}>
+        {PRIMARY_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive =
             item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+
+          if (item.isPrimaryAction) {
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                style={{
+                  ...shellStyles.mobileNavItem,
+                  background: isActive ? '#283D16' : '#66752A',
+                  color: '#FFFFFF',
+                }}
+              >
+                <ScanBarcode size={19} strokeWidth={1.75} color="#FFFFFF" />
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#FFFFFF' }}>
+                  {item.label}
+                </span>
+              </Link>
+            );
+          }
+
           return (
-            <Link key={item.href} href={item.href} style={shellStyles.mobileNavItem}>
-              <div
-                style={{
-                  ...shellStyles.mobileIconWrap,
-                  background: isActive ? '#E7F3E2' : 'transparent',
-                }}
-              >
-                <Icon
-                  size={19}
-                  color={isActive ? '#1B3A29' : '#71717A'}
-                  strokeWidth={isActive ? 2.3 : 1.8}
-                />
-              </div>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: isActive ? 600 : 500,
-                  color: isActive ? '#1B3A29' : '#71717A',
-                }}
-              >
-                {item.label.replace(' Product', '').replace('My ', '')}
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              style={{
+                ...shellStyles.mobileNavItem,
+                color: isActive ? '#111111' : '#6E6E6B',
+                borderTop: isActive ? '2px solid #111111' : '2px solid transparent',
+              }}
+            >
+              <Icon
+                size={19}
+                strokeWidth={isActive ? 2 : 1.6}
+                color={isActive ? '#111111' : '#6E6E6B'}
+              />
+              <span style={{ fontSize: 11, fontWeight: isActive ? 600 : 500 }}>
+                {item.label}
               </span>
             </Link>
           );
@@ -409,303 +439,293 @@ export function AppShell({
 
 const shellStyles: Record<string, React.CSSProperties> = {
   wrapper: {
-    background: 'var(--bg-canvas)',
+    background: '#FFFFFF',
   },
   frame: {
-    maxWidth: 1320,
-    margin: '0 auto',
-    background: '#FAF9F5',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 28,
-    boxShadow: '0 20px 60px -24px rgba(24, 24, 27, 0.1)',
+    width: '100%',
+    maxWidth: '100%',
+    margin: 0,
+    background: '#FFFFFF',
+    border: 'none',
+    borderRadius: 0,
     display: 'flex',
-    overflow: 'hidden',
   },
   sidebar: {
-    position: 'relative',
-    overflow: 'hidden',
-    width: 226,
     flexShrink: 0,
-    padding: '24px 14px',
+    height: '100vh',
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'space-between',
-    background: 'linear-gradient(180deg, #173424 0%, #1F412D 65%, #163022 100%)',
-    color: '#FFFFFF',
+    background: '#FFFFFF',
+    borderRight: '1px solid #D4D4D0',
+    transition: 'width 180ms cubic-bezier(0.2, 0, 0, 1), padding 180ms cubic-bezier(0.2, 0, 0, 1)',
+    overflowY: 'auto',
+    overflowX: 'hidden',
   },
-  sidebarLeaves: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    pointerEvents: 'none',
-    zIndex: 0,
+  brandRow: {
+    display: 'flex',
+    alignItems: 'center',
+    paddingBottom: 16,
+    marginBottom: 16,
+    borderBottom: '1px solid #D4D4D0',
   },
   brand: {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    padding: '2px 8px 24px',
   },
-  logoIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    background: 'rgba(255, 255, 255, 0.1)',
-    border: '1px solid rgba(255, 255, 255, 0.14)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+  collapseBtn: {
+    width: 30,
+    height: 30,
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    color: '#111111',
+    display: 'grid',
+    placeItems: 'center',
+    cursor: 'pointer',
+    flexShrink: 0,
+  },
+  collapsedDivider: {
+    height: 1,
+    background: '#E8E8E5',
+    margin: '10px 4px',
+  },
+  brandMark: {
+    width: 32,
+    height: 32,
+    background: '#111111',
+    color: '#FFFFFF',
+    display: 'grid',
+    placeItems: 'center',
+    fontSize: 15,
+    fontWeight: 600,
+    borderRadius: 0,
   },
   brandText: {
-    fontSize: 18,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 600,
+    letterSpacing: '-0.01em',
+    color: '#111111',
     lineHeight: 1.1,
   },
   brandSub: {
     fontSize: 11,
-    color: '#9CB8A6',
+    color: '#6E6E6B',
     marginTop: 2,
+  },
+  analyzeCta: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '12px 14px',
+    marginBottom: 16,
+    borderRadius: 0,
+    background: '#66752A',
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: 500,
+    border: '1px solid #283D16',
+    transition: 'background-color 120ms ease-out',
+  },
+  sectionDivider: {
+    fontSize: 11,
+    fontWeight: 500,
+    letterSpacing: '0.06em',
+    color: '#6E6E6B',
+    padding: '12px 8px 6px',
   },
   nav: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 5,
+    gap: 2,
   },
   navLink: {
-    position: 'relative',
-    display: 'block',
-    borderRadius: 12,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
     padding: '10px 12px',
-  },
-  activePill: {
-    position: 'absolute',
-    inset: 0,
-    borderRadius: 12,
-    background: 'rgba(138, 179, 146, 0.28)',
-    border: '1px solid rgba(255, 255, 255, 0.14)',
-    zIndex: 0,
-  },
-  navInner: {
-    position: 'relative',
-    zIndex: 1,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 11,
+    borderRadius: 0,
+    border: '1px solid transparent',
     fontSize: 13.5,
+    fontWeight: 500,
+    transition: 'background-color 120ms ease-out, color 120ms ease-out',
   },
-  premiumCard: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 18,
-    padding: 15,
-    border: '1px solid rgba(255, 255, 255, 0.12)',
+  sidebarNote: {
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: 14,
+    marginTop: 24,
   },
-  premiumHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 7,
-    marginBottom: 6,
+  sidebarNoteLabel: {
+    fontSize: 10.5,
+    fontWeight: 600,
+    letterSpacing: '0.06em',
+    color: '#283D16',
+    marginBottom: 4,
   },
-  premiumDesc: {
-    margin: '0 0 12px',
-    fontSize: 11.5,
+  sidebarNoteText: {
+    margin: 0,
+    fontSize: 12,
     lineHeight: 1.45,
-    color: '#C6D8CC',
-  },
-  premiumBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    width: '100%',
-    background: '#FFFFFF',
-    color: '#173424',
-    fontSize: 12.5,
-    fontWeight: 700,
-    padding: '8px 14px',
-    borderRadius: 999,
+    color: '#6E6E6B',
   },
   mainCol: {
-    position: 'relative',
     flex: 1,
+    minWidth: 0,
+    height: '100vh',
+    overflowY: 'auto',
     display: 'flex',
     flexDirection: 'column',
-    minWidth: 0,
-    height: '100%',
-    overflow: 'hidden',
-  },
-  canvasHills: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    width: '100%',
-    height: 90,
-    pointerEvents: 'none',
-    zIndex: 0,
-  },
-  canvasLeaves: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    pointerEvents: 'none',
-    zIndex: 0,
+    background: '#FFFFFF',
   },
   header: {
-    padding: '22px 26px 14px',
     display: 'flex',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    justifyContent: 'space-between',
     gap: 16,
+    padding: '20px 32px',
+    borderBottom: '1px solid #D4D4D0',
+    background: '#FFFFFF',
   },
   greeting: {
     margin: 0,
-    fontSize: 23,
-    fontWeight: 700,
-    letterSpacing: '-0.025em',
-    color: '#18181B',
+    fontSize: 24,
+    fontWeight: 400,
+    letterSpacing: '-0.02em',
+    color: '#111111',
   },
   tagline: {
-    margin: '3px 0 0',
-    fontSize: 12.5,
-    color: 'var(--text-secondary)',
+    margin: '4px 0 0',
+    fontSize: 13.5,
+    color: '#6E6E6B',
   },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
+    gap: 12,
   },
   searchWrap: {
     display: 'flex',
     alignItems: 'center',
     gap: 8,
-    background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 999,
-    padding: '8px 10px 8px 14px',
-    minWidth: 270,
-    boxShadow: '0 2px 10px -4px rgba(0,0,0,0.04)',
+    border: '1px solid #D4D4D0',
+    background: '#F5F5F3',
+    padding: '8px 12px',
+    width: 280,
+    borderRadius: 0,
   },
   searchInput: {
+    flex: 1,
     border: 'none',
     outline: 'none',
     background: 'transparent',
-    fontSize: 12.5,
-    width: '100%',
-    color: '#18181B',
+    fontSize: 13,
+    color: '#111111',
+    minWidth: 0,
   },
   kbd: {
-    fontSize: 10.5,
-    fontWeight: 600,
-    color: '#6B7280',
-    background: '#F4F1E8',
-    border: '1px solid #E5E0D3',
-    borderRadius: 6,
+    fontSize: 11,
+    color: '#6E6E6B',
+    border: '1px solid #D4D4D0',
+    background: '#FFFFFF',
     padding: '2px 6px',
-    whiteSpace: 'nowrap',
   },
   dropdown: {
     position: 'absolute',
-    top: 'calc(100% + 8px)',
+    top: '100%',
     left: 0,
     right: 0,
+    marginTop: 4,
     background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 16,
-    boxShadow: '0 18px 40px -12px rgba(24, 24, 27, 0.16)',
-    padding: 6,
-    zIndex: 60,
-    maxHeight: 320,
-    overflowY: 'auto',
+    border: '1px solid #111111',
+    zIndex: 40,
+  },
+  dropdownEmpty: {
+    padding: '12px 14px',
+    fontSize: 13,
+    color: '#6E6E6B',
   },
   dropdownItem: {
     display: 'block',
-    padding: '9px 12px',
-    borderRadius: 10,
-  },
-  dropdownEmpty: {
-    padding: '10px 12px',
-    fontSize: 12.5,
-    color: 'var(--text-secondary)',
-  },
-  bellBtn: {
-    position: 'relative',
-    width: 38,
-    height: 38,
-    borderRadius: 999,
-    background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 8,
-    right: 9,
-    width: 7,
-    height: 7,
-    borderRadius: 999,
-    background: '#EF4444',
+    padding: '10px 14px',
+    borderBottom: '1px solid #E8E8E5',
   },
   avatarBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 999,
-    background: '#1E462B',
+    width: 36,
+    height: 36,
+    background: '#111111',
     color: '#FFFFFF',
-    fontWeight: 700,
+    display: 'grid',
+    placeItems: 'center',
     fontSize: 14,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    border: '2px solid #FFFFFF',
-    boxShadow: '0 4px 12px rgba(27, 58, 41, 0.25)',
+    fontWeight: 600,
+    borderRadius: 0,
   },
   loginPill: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 6,
-    background: '#1B3A29',
+    background: '#111111',
     color: '#FFFFFF',
     padding: '9px 16px',
-    borderRadius: 999,
     fontSize: 13,
-    fontWeight: 600,
+    fontWeight: 500,
+    borderRadius: 0,
   },
   content: {
-    position: 'relative',
-    zIndex: 1,
-    padding: '4px 26px 26px',
     flex: 1,
-    overflowY: 'auto',
+    padding: '24px 32px 32px',
+  },
+  mobileHeader: {
+    position: 'sticky',
+    top: 0,
+    zIndex: 30,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '12px 16px',
+    background: '#FFFFFF',
+    borderBottom: '1px solid #D4D4D0',
+  },
+  mobileBrand: {
+    fontSize: 16,
+    fontWeight: 600,
+    color: '#111111',
+    letterSpacing: '-0.01em',
+  },
+  mobileAvatar: {
+    width: 30,
+    height: 30,
+    background: '#111111',
+    color: '#FFFFFF',
+    display: 'grid',
+    placeItems: 'center',
+    fontSize: 12.5,
+    fontWeight: 600,
+  },
+  mobileSignIn: {
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: '#111111',
   },
   mobileNav: {
     position: 'fixed',
-    bottom: 12,
-    left: 14,
-    right: 14,
-    background: 'rgba(255,255,255,0.95)',
-    backdropFilter: 'blur(14px)',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 22,
-    padding: '8px 10px',
-    display: 'flex',
-    justifyContent: 'space-around',
-    boxShadow: '0 12px 32px rgba(24, 24, 27, 0.12)',
-    zIndex: 50,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    height: 64,
+    background: '#FFFFFF',
+    borderTop: '1px solid #D4D4D0',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
   },
   mobileNavItem: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: 3,
-  },
-  mobileIconWrap: {
-    padding: '6px 12px',
-    borderRadius: 12,
+    justifyContent: 'center',
+    gap: 4,
+    textDecoration: 'none',
   },
 };

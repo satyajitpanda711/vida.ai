@@ -14,6 +14,7 @@ export interface IFoodLog extends Document {
   gramsConsumed: number | null;
   dataSource: 'measured_label' | 'database_derived' | 'ai_estimated' | 'manual';
   confidence: 'high' | 'medium' | 'low' | null;
+  idempotencyKey?: string | null;
   /**
    * Immutable snapshot of total nutrients consumed for this log entry at the time of logging.
    * Prevents historical calorie/macro reports from changing if product data is later refreshed.
@@ -70,6 +71,7 @@ const FoodLogSchema = new Schema<IFoodLog>(
       enum: ['high', 'medium', 'low'],
       default: null,
     },
+    idempotencyKey: { type: String, default: undefined },
     nutrientSnapshot: { type: NutrientSnapshotSubSchema, required: true },
     sourceReferenceSnapshot: {
       servingSize: { type: String, default: null },
@@ -82,6 +84,7 @@ const FoodLogSchema = new Schema<IFoodLog>(
 );
 
 FoodLogSchema.index({ userId: 1, loggedAt: -1 });
+FoodLogSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
 
 export const FoodLog: Model<IFoodLog> =
   mongoose.models.FoodLog || mongoose.model<IFoodLog>('FoodLog', FoodLogSchema);

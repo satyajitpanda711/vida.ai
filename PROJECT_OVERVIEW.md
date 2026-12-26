@@ -11,7 +11,8 @@ Rather than forcing users to adapt to a generic Western calorie counter, VIDA AI
 
 | Layer | Technology | Why It Was Chosen |
 | :--- | :--- | :--- |
-| **Frontend & API** | Next.js 16.5.1 (App Router, Turbopack, TypeScript) | Unified full-stack React UI & REST API route handlers with `Inter` font (`next/font/google`) and fixed-sidebar/scrollable-body shell. |
+| **Frontend & API** | Next.js 16.5.1 (App Router, Turbopack, TypeScript) | Unified full-stack React UI (`src/app/(pages)/*`) & REST API route handlers with `Plus Jakarta Sans` + `Spline Sans Mono`, fixed collapsible sidebar, and 5-destination mobile nav. |
+| **Design System** | Google Stitch Editorial (`DESIGN.md`) | High-contrast `#FFFFFF` / `#111111` / `#66752A` / `#283D16` palette, `0px` rectangular geometry, flat `1px` borders, and zero drop-shadows. |
 | **Animations & Icons** | `framer-motion`, `lucide-react` | Spring-based `layoutId` pill transitions, animated SVG nutrition rings, and responsive botanical UI. |
 | **Database** | MongoDB (`vida-food`) + Mongoose ODM | Document storage for `User`, `Product`, `FoodLog`, `SavedFood`, `MealCombo`, `MessMenu`, `SavedMealPlan`, `WaterLog`, and `WeightLog`. |
 | **Validation** | `zod` | Strict runtime validation for API inputs and **every AI JSON output** before persisting to MongoDB. |
@@ -19,7 +20,8 @@ Rather than forcing users to adapt to a generic Western calorie counter, VIDA AI
 | **Deterministic Scoring** | Pure TypeScript (`src/lib/scoring.ts`) | Auditable 1–100 health score computed from Nutri-Score, NOVA group, and WHO/NHS per-100g thresholds. |
 | **AI Engine** | `groq-sdk` (`openai/gpt-oss-120b`) | Structured JSON generation with automatic `json_validate_failed` fallback & Zod enforcement. |
 | **Food Directories** | Open Food Facts v2 + `@ifct2017/compositions` | Global packaged food barcodes paired with 542 Indian whole/regional foods (searchable in regional languages). |
-| **Document & Label Parsing** | `html5-qrcode`, `tesseract.js`, `xlsx`, `pdf-parse` | Camera barcode scanning, Nutrition Facts label OCR, and Excel/CSV/PDF Hostel Mess Menu extraction. |
+| **RAG Knowledge Engine** | `@huggingface/transformers` (`Xenova/multilingual-e5-small`), `@langchain/textsplitters`, MongoDB Vector Search | 384-dim local multilingual embeddings, 8-domain nutrition corpus with `evidenceTier` metadata, hybrid vector + keyword + evidence-aware reranking, and local cosine fallback. |
+| **Document, Label & PDF** | `html5-qrcode`, `tesseract.js`, `xlsx`, `pdf-parse`, `src/lib/pdf.ts` | Camera barcode scanning, Nutrition Facts label OCR with partial-extraction fallback, Excel/CSV/PDF Hostel Mess Menu extraction, and pure-TS multi-page PDF report export. |
 
 ---
 
@@ -81,13 +83,21 @@ Rather than forcing users to adapt to a generic Western calorie counter, VIDA AI
 
 ---
 
-## 3. Key Interview Talking Points (Engineering & System Design)
+### 3. Key Interview Talking Points (Engineering & System Design)
 
 1. **Deterministic Logic First, AI for Explanation & Structuring:**
    * Health scores are calculated deterministically in `src/lib/scoring.ts`; healthier alternatives are deterministically filtered before Groq ranks them; and all LLM outputs pass through Zod schemas + automatic `json_validate_failed` fallback in `src/lib/groq.ts`.
-2. **Planned ≠ Consumed & Immutable Log Snapshots:**
+2. **RAG-Grounded Nutrition Knowledge Engine (`src/lib/rag/`):**
+   * **Separation of Concerns:** Food recognition/description, nutrition databases (Open Food Facts / IFCT 2017), deterministic scoring (`src/lib/scoring.ts`), scientific knowledge retrieval (`src/lib/rag/retrieve.ts`), and natural-language explanation (`src/lib/groq.ts`) are decoupled.
+   * **Evidence-Aware Hybrid Retrieval:** Combines `0.75 * vectorScore + 0.25 * keywordScore` with a bounded 15% `evidenceTier` multiplier (`tier_1_guideline` > `tier_2_peer_reviewed` > `tier_3_reference` > `unverified`) applied **only** above a minimum relevance floor (`0.22`) so authoritative but irrelevant chunks never outrank relevant ones.
+   * **Resilience & Citations:** Deduplicates sources by `documentId`, falls back to in-process `cosineSimilarity` when Atlas `$vectorSearch` is unavailable, enforces a `4.5s` timeout (`unavailable` mode), and attaches verified source metadata server-side in `/api/ingredients/explain`, `/api/analyze/meal`, and `/api/assistant/chat` so the LLM never invents citations.
+3. **Failure-Handling, Data Provenance & Idempotent Logging:**
+   * **4-Tier Data Provenance:** UI explicitly distinguishes `verified_db`, `ocr_extracted`, `ai_estimated`, and `user_entered` (`AnalysisConfidenceIndicator.tsx`), never inventing `0` for missing OCR/manual fields.
+   * **Graceful Fallbacks:** Missing barcodes (`404`) offer label OCR, name search, and manual product submission (`POST /api/products/[barcode]`); failed food/OCR analyses preserve uploaded images and inputs across retries (`FoodAnalysisFailure`, `OCRFailureState`, `ManualNutritionEntry`).
+   * **Idempotent Meal Logging:** `FoodLog` supports a sparse-unique `idempotencyKey` per `userId` so retrying a failed network request returns `{ log, deduplicated: true }` without creating duplicate entries.
+4. **Planned ≠ Consumed & Immutable Log Snapshots:**
    * `SavedMealPlan` (*intent*) is strictly separated from `FoodLog` (*actual consumption*), enabling **Planned vs. Actual** tracking without polluting history, while `nutrientSnapshot` protects historical logs from upstream database edits.
-3. **Adapting to Real User Environments (Hostel Mess + IFCT 2017):**
+5. **Adapting to Real User Environments (Hostel Mess + IFCT 2017):**
    * Combining global packaged barcodes (Open Food Facts) with 542 Indian whole foods (`@ifct2017/compositions` configured via `serverExternalPackages` in `next.config.ts`) and recurring **Hostel Mess Menu** templates solves real-world adherence gaps.
-4. **Security & Session Hygiene:**
-   * Short-lived 15m access JWTs, 7d rotating refresh tokens with `tokenVersion` revocation, and `httpOnly` cookies.
+6. **Security & Session Hygiene:**
+   * 30-day HS256 access/refresh JWTs with `tokenVersion` revocation and `httpOnly` cookies.

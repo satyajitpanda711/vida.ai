@@ -1,54 +1,34 @@
 import type { PipelineStage } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
-import { NutritionKnowledge } from '@/models/NutritionKnowledge';
+import { NutritionKnowledge, type EvidenceTier } from '@/models/NutritionKnowledge';
 import { cosineSimilarity, embedQuery } from '@/lib/rag/embeddings';
 import { ensureNutritionKnowledgeSeeded } from '@/lib/rag/ingest';
+import {
+  computeEvidenceAwareScore,
+  deduplicateAndPackChunks,
+  EVIDENCE_TIER_WEIGHTS,
+  keywordOverlapScore,
+  type RetrievalSource,
+  type RetrievedChunk,
+} from '@/lib/rag/scoring';
 
-export interface RetrievedChunk {
-  documentId: string;
-  title: string;
-  source: string;
-  category: string;
-  content: string;
-  vectorScore: number;
-  hybridScore: number;
-}
+export {
+  computeEvidenceAwareScore,
+  deduplicateAndPackChunks,
+  EVIDENCE_TIER_WEIGHTS,
+  keywordOverlapScore,
+  type RetrievalSource,
+  type RetrievedChunk,
+};
 
 export interface RetrievalResult {
-  mode: 'atlas_vector_search' | 'local_hybrid_fallback';
+  mode: 'atlas_vector_search' | 'local_hybrid_fallback' | 'unavailable';
   contextText: string;
-  sources: Array<{
-    documentId: string;
-    title: string;
-    source: string;
-    category: string;
-    score: number;
-    excerpt: string;
-  }>;
-}
-
-function keywordOverlapScore(query: string, text: string): number {
-  const tokens = query
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t.length >= 3);
-  if (tokens.length === 0) return 0;
-  const lower = text.toLowerCase();
-  let hits = 0;
-  for (const tok of tokens) {
-    if (lower.includes(tok)) hits += 1;
-  }
-  return hits / tokens.length;
+  sources: RetrievalSource[];
 }
 
 /**
- * Hybrid retrieval pipeline:
- * 1. Ensures nutrition_knowledge is seeded.
- * 2. Embeds query with E5 (`query: ...`).
- * 3. Tries MongoDB Atlas `$vectorSearch` with optional metadata filters;
- *    automatically falls back to in-process cosine similarity on local MongoDB.
- * 4. Reranks with hybrid score (0.75 vector + 0.25 keyword overlap).
- * 5. Packs chunks within a strict token/character budget with source attribution.
+ * Evidence-aware hybrid retrieval pipeline with graceful timeout & local fallback.
  */
 export async function retrieveNutritionKnowledge(options: {
   query: string;
@@ -56,119 +36,139 @@ export async function retrieveNutritionKnowledge(options: {
   language?: string;
   topK?: number;
   maxContextChars?: number;
+  minRelevance?: number;
+  timeoutMs?: number;
 }): Promise<RetrievalResult> {
-  await connectDB();
-  await ensureNutritionKnowledgeSeeded();
+  const timeoutMs = options.timeoutMs ?? 4500;
 
-  const topK = options.topK ?? 4;
-  const maxChars = options.maxContextChars ?? 1600;
-  const queryVector = await embedQuery(options.query);
+  const runRetrieval = async (): Promise<RetrievalResult> => {
+    await connectDB();
+    await ensureNutritionKnowledgeSeeded();
 
-  const filter: Record<string, string> = {};
-  if (options.category) filter['metadata.category'] = options.category;
-  if (options.language) filter['metadata.language'] = options.language;
+    const queryVector = await embedQuery(options.query);
 
-  let mode: RetrievalResult['mode'] = 'atlas_vector_search';
-  let candidates: Array<{
-    content: string;
-    metadata: {
-      documentId: string;
-      title: string;
-      source: string;
-      category: string;
-    };
-    vectorScore: number;
-  }> = [];
+    const filter: Record<string, string> = {};
+    if (options.category) filter['metadata.category'] = options.category;
+    if (options.language) filter['metadata.language'] = options.language;
 
-  // Attempt native MongoDB Atlas $vectorSearch first
-  try {
-    const pipeline: Array<Record<string, unknown>> = [
-      {
-        $vectorSearch: {
-          index: 'nutrition_vector_index',
-          path: 'embedding',
-          queryVector,
-          numCandidates: 40,
-          limit: 12,
-          ...(Object.keys(filter).length > 0 ? { filter } : {}),
-        },
-      },
-      {
-        $project: {
-          content: 1,
-          metadata: 1,
-          vectorScore: { $meta: 'vectorSearchScore' },
-        },
-      },
-    ];
-
-    const atlasHits = await NutritionKnowledge.aggregate(
-      pipeline as unknown as PipelineStage[]
-    );
-    candidates = atlasHits.map((h) => ({
-      content: h.content as string,
-      metadata: h.metadata,
-      vectorScore: typeof h.vectorScore === 'number' ? h.vectorScore : 0,
-    }));
-  } catch {
-    // Graceful fallback for local MongoDB or before Atlas Vector Index is created
-    mode = 'local_hybrid_fallback';
-    const docs = await NutritionKnowledge.find(filter).lean();
-    candidates = docs.map((d) => ({
-      content: d.content,
+    let mode: 'atlas_vector_search' | 'local_hybrid_fallback' = 'atlas_vector_search';
+    let candidates: Array<{
+      content: string;
       metadata: {
-        documentId: d.metadata.documentId,
-        title: d.metadata.title,
-        source: d.metadata.source,
-        category: d.metadata.category,
-      },
-      vectorScore: cosineSimilarity(queryVector, d.embedding),
-    }));
-  }
+        documentId: string;
+        title: string;
+        source: string;
+        sourceName?: string;
+        sourceUrl?: string;
+        evidenceTier?: EvidenceTier;
+        publicationDate?: string;
+        lastVerifiedAt?: Date | string;
+        category: string;
+      };
+      vectorScore: number;
+    }> = [];
 
-  // Hybrid rerank: 0.75 vector similarity + 0.25 lexical keyword overlap
-  const reranked: RetrievedChunk[] = candidates
-    .map((c) => {
+    try {
+      const pipeline: Array<Record<string, unknown>> = [
+        {
+          $vectorSearch: {
+            index: 'nutrition_vector_index',
+            path: 'embedding',
+            queryVector,
+            numCandidates: 40,
+            limit: 16,
+            ...(Object.keys(filter).length > 0 ? { filter } : {}),
+          },
+        },
+        {
+          $project: {
+            content: 1,
+            metadata: 1,
+            vectorScore: { $meta: 'vectorSearchScore' },
+          },
+        },
+      ];
+
+      const atlasHits = await NutritionKnowledge.aggregate(
+        pipeline as unknown as PipelineStage[]
+      );
+      candidates = atlasHits.map((h) => ({
+        content: h.content as string,
+        metadata: h.metadata,
+        vectorScore: typeof h.vectorScore === 'number' ? h.vectorScore : 0,
+      }));
+    } catch {
+      mode = 'local_hybrid_fallback';
+      const docs = await NutritionKnowledge.find(filter).lean();
+      candidates = docs.map((d) => ({
+        content: d.content,
+        metadata: {
+          documentId: d.metadata.documentId,
+          title: d.metadata.title,
+          source: d.metadata.source,
+          sourceName: d.metadata.sourceName,
+          sourceUrl: d.metadata.sourceUrl,
+          evidenceTier: d.metadata.evidenceTier,
+          publicationDate: d.metadata.publicationDate,
+          lastVerifiedAt: d.metadata.lastVerifiedAt,
+          category: d.metadata.category,
+        },
+        vectorScore: cosineSimilarity(queryVector, d.embedding),
+      }));
+    }
+
+    const scored: RetrievedChunk[] = candidates.map((c) => {
       const kw = keywordOverlapScore(options.query, `${c.metadata.title} ${c.content}`);
-      const hybridScore = Math.round((c.vectorScore * 0.75 + kw * 0.25) * 1000) / 1000;
+      const evidenceTier: EvidenceTier = c.metadata.evidenceTier ?? 'tier_3_reference';
+      const { relevanceScore, hybridScore } = computeEvidenceAwareScore({
+        vectorScore: c.vectorScore,
+        keywordScore: kw,
+        evidenceTier,
+      });
+
       return {
         documentId: c.metadata.documentId,
         title: c.metadata.title,
         source: c.metadata.source,
+        sourceName: c.metadata.sourceName ?? c.metadata.source,
+        sourceUrl: c.metadata.sourceUrl,
+        evidenceTier,
+        publicationDate: c.metadata.publicationDate,
+        lastVerifiedAt: c.metadata.lastVerifiedAt
+          ? new Date(c.metadata.lastVerifiedAt).toISOString()
+          : undefined,
         category: c.metadata.category,
         content: c.content,
         vectorScore: Math.round(c.vectorScore * 1000) / 1000,
+        relevanceScore,
         hybridScore,
       };
-    })
-    .sort((a, b) => b.hybridScore - a.hybridScore)
-    .slice(0, topK);
-
-  // Token-budgeted context assembly
-  let usedChars = 0;
-  const contextParts: string[] = [];
-  const sources: RetrievalResult['sources'] = [];
-
-  for (const chunk of reranked) {
-    const formatted = `[Source: ${chunk.title} (${chunk.source})]\n${chunk.content}`;
-    if (usedChars + formatted.length > maxChars && contextParts.length > 0) {
-      break;
-    }
-    contextParts.push(formatted);
-    usedChars += formatted.length;
-    sources.push({
-      documentId: chunk.documentId,
-      title: chunk.title,
-      source: chunk.source,
-      category: chunk.category,
-      score: chunk.hybridScore,
-      excerpt: chunk.content.slice(0, 140) + (chunk.content.length > 140 ? '...' : ''),
     });
-  }
 
-  return {
-    mode,
-    contextText: contextParts.join('\n\n'),
-    sources,
+    const packed = deduplicateAndPackChunks(scored, {
+      topK: options.topK,
+      maxContextChars: options.maxContextChars,
+      minRelevance: options.minRelevance,
+    });
+
+    return {
+      mode,
+      contextText: packed.contextText,
+      sources: packed.sources,
+    };
   };
+
+  try {
+    return await Promise.race([
+      runRetrieval(),
+      new Promise<RetrievalResult>((resolve) =>
+        setTimeout(
+          () => resolve({ mode: 'unavailable', contextText: '', sources: [] }),
+          timeoutMs
+        )
+      ),
+    ]);
+  } catch {
+    return { mode: 'unavailable', contextText: '', sources: [] };
+  }
 }

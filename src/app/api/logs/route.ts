@@ -116,9 +116,19 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
+    if (parsed.idempotencyKey) {
+      const existing = await FoodLog.findOne({
+        userId: user._id,
+        idempotencyKey: parsed.idempotencyKey,
+      });
+      if (existing) {
+        return jsonOk({ log: existing, deduplicated: true }, 200);
+      }
+    }
+
     let productName = parsed.productName ?? '';
     let brand = parsed.brand ?? '';
-    let barcode: string | null = parsed.barcode ?? null;
+    const barcode: string | null = parsed.barcode ?? null;
     let nutrientSnapshot: NutrientProfile;
     let sourceReferenceSnapshot: {
       servingSize: string | null;
@@ -184,6 +194,7 @@ export async function POST(req: NextRequest) {
       dataSource:
         parsed.dataSource ?? (barcode ? 'database_derived' : 'manual'),
       confidence: parsed.confidence ?? null,
+      ...(parsed.idempotencyKey ? { idempotencyKey: parsed.idempotencyKey } : {}),
       nutrientSnapshot,
       sourceReferenceSnapshot,
       loggedAt: parsed.loggedAt ? new Date(parsed.loggedAt) : new Date(),

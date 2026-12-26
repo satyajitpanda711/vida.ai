@@ -107,6 +107,19 @@ export const IngredientInsightSchema = z.object({
   bodyEffects: z.string().min(10).max(500),
   whoShouldAvoid: z.string().min(1).max(300),
   dailyGuidance: z.string().min(10).max(350),
+  scientificEvidence: z.string().max(600).optional(),
+  benefitsAndLimitations: z.string().max(500).optional(),
+  evidenceConfidence: z.enum(['high', 'moderate', 'limited']).optional(),
+  supportingSources: z
+    .array(
+      z.object({
+        title: z.string(),
+        sourceName: z.string(),
+        evidenceTier: z.string(),
+        sourceUrl: z.string().optional(),
+      })
+    )
+    .optional(),
 });
 
 export type IngredientInsight = z.infer<typeof IngredientInsightSchema>;
@@ -131,6 +144,52 @@ export const MealEstimateSchema = z.object({
 });
 
 export type MealEstimate = z.infer<typeof MealEstimateSchema>;
+
+/**
+ * Reusable AI Food & Ingredient Analysis output (used in onboarding & /scan).
+ */
+export const FoodAnalysisSchema = z.object({
+  mealTitle: z.string().min(1).max(160),
+  portionLabel: z.string().min(1).max(100),
+  confidence: z.enum(['high', 'medium', 'low']),
+  assumptions: z.string().min(5).max(400),
+  identifiedItems: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(100),
+        servingSize: z.string().min(1).max(60),
+        calories: z.number().nonnegative(),
+        protein: z.number().nonnegative(),
+        carbs: z.number().nonnegative(),
+        fat: z.number().nonnegative(),
+      })
+    )
+    .min(1)
+    .max(10),
+  nutrients: z.object({
+    calories: z.number().nonnegative(),
+    protein: z.number().nonnegative(),
+    carbs: z.number().nonnegative(),
+    sugar: z.number().nonnegative(),
+    fat: z.number().nonnegative(),
+    fiber: z.number().nonnegative(),
+    sodiumMg: z.number().nonnegative(),
+  }),
+  ingredients: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80),
+        role: z.string().min(1).max(80),
+        whatItDoes: z.string().min(5).max(260),
+        impact: z.enum(['positive', 'neutral', 'caution']),
+      })
+    )
+    .min(1)
+    .max(8),
+  improvements: z.array(z.string().min(5).max(220)).min(1).max(4),
+});
+
+export type FoodAnalysis = z.infer<typeof FoodAnalysisSchema>;
 
 export const CreateSavedFoodSchema = z.object({
   name: z.string().trim().min(1).max(160),
@@ -368,5 +427,14 @@ export const CreateFoodLogSchema = z.object({
     .enum(['measured_label', 'database_derived', 'ai_estimated', 'manual'])
     .optional(),
   confidence: z.enum(['high', 'medium', 'low']).nullable().optional(),
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
   loggedAt: z.string().datetime().optional(),
+});
+
+export const SubmitManualProductSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  brand: z.string().trim().max(120).optional(),
+  servingSize: z.string().trim().max(80).optional(),
+  ingredientsText: z.string().trim().max(4000).optional(),
+  nutrients: NutrientProfileSchema.partial(),
 });

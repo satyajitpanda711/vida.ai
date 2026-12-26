@@ -29,6 +29,8 @@ export interface UserProfile {
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
   refreshUser: () => Promise<void>;
   setUser: React.Dispatch<React.SetStateAction<UserProfile | null>>;
   logout: () => Promise<void>;
@@ -43,6 +45,32 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (localStorage.getItem('vida_sidebar_collapsed') === '1') {
+          setSidebarCollapsed(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('vida_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const apiFetch = useCallback(
     async <T = unknown,>(
@@ -117,7 +145,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, refreshUser, setUser, logout, apiFetch }}
+      value={{
+        user,
+        loading,
+        sidebarCollapsed,
+        toggleSidebar,
+        refreshUser,
+        setUser,
+        logout,
+        apiFetch,
+      }}
     >
       {children}
     </AuthContext.Provider>

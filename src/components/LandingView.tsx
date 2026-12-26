@@ -2,294 +2,126 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import {
-  ArrowRight,
-  BarChart3,
-  CheckCircle2,
-  Flame,
-  Leaf,
-  Lock,
-  ScanBarcode,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Utensils,
-} from 'lucide-react';
-
-const SAMPLES = [
-  {
-    name: 'Nutella Hazelnut Spread',
-    sub: 'Packaged · Barcode 3017620422003',
-    badge: 'Sample Scan',
-    href: '/product/3017620422003',
-    emoji: '🍫',
-  },
-  {
-    name: 'Oatly Oat Milk',
-    sub: 'Packaged · Barcode 7394376616228',
-    badge: 'Sample Scan',
-    href: '/product/7394376616228',
-    emoji: '🥛',
-  },
-  {
-    name: 'Amaranth Seed (Ramdana)',
-    sub: 'IFCT 2017 · Indian Whole Food',
-    badge: 'Indian Food DB',
-    href: '/product/IFCT-A001',
-    emoji: '🌾',
-  },
-];
+import { ArrowUpRight, Check, ScanBarcode } from 'lucide-react';
 
 export function LandingView() {
   return (
     <div style={styles.page}>
-      {/* Sticky Glass Navbar */}
-      <header style={styles.navWrap}>
-        <div style={styles.navInner}>
+      {/* Top Editorial Navbar */}
+      <header style={styles.header}>
+        <div style={styles.headerInner}>
           <Link href="/" style={styles.brand}>
-            <div style={styles.logoBox}>
-              <Leaf size={18} color="#8CE05A" fill="#8CE05A" />
-            </div>
-            <span style={styles.brandName}>Vida AI</span>
+            <span style={styles.brandMark} aria-hidden="true">
+              V
+            </span>
+            <span style={styles.brandName}>Vida.ai</span>
           </Link>
 
-          <nav className="vida-desktop-only" style={styles.navLinks}>
-            <a href="#features" style={styles.navLink}>Features</a>
-            <a href="#how-it-works" style={styles.navLink}>How It Works</a>
-            <a href="#samples" style={styles.navLink}>Sample Scans</a>
-          </nav>
-
           <div style={styles.navActions}>
-            <Link href="/login" style={styles.signInBtn}>
-              Sign In
+            <Link href="/login" style={styles.signInLink}>
+              Sign in
             </Link>
-            <Link href="/register" style={styles.ctaNavBtn}>
+            <Link href="/onboarding" style={styles.navCta}>
               <span>Get Started</span>
-              <ArrowRight size={14} />
+              <ArrowUpRight size={15} />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section style={styles.heroSection}>
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55 }}
-          style={styles.heroLeft}
-        >
-          <div style={styles.heroBadge}>
-            <Sparkles size={13} color="#1E462B" />
-            <span>AI-Powered Food Intelligence</span>
-          </div>
+      {/* Main Editorial Welcome Hero */}
+      <main style={styles.main}>
+        <section style={styles.heroGrid}>
+          {/* Left: Value Proposition & Primary Actions */}
+          <div style={styles.heroLeft}>
+            <div style={styles.eyebrow}>KNOW WHAT IS INSIDE YOUR FOOD</div>
+            <h1 style={styles.heroTitle}>
+              <span style={{ fontWeight: 500 }}>Understand your food.</span>{' '}
+              <span style={{ color: '#6E6E6B', fontWeight: 300 }}>Improve your everyday.</span>
+            </h1>
+            <p style={styles.heroSub}>
+              Your personal AI nutrition companion. Make better food decisions without
+              complicated tracking — get real ingredient breakdowns, macro estimates,
+              and practical swaps in seconds.
+            </p>
 
-          <h1 style={styles.heroTitle}>
-            Know what you eat.{' '}
-            <span style={styles.heroHighlight}>Understand what it does.</span>
-          </h1>
-
-          <p style={styles.heroSub}>
-            Scan any packaged food barcode or search 542+ Indian & global foods. Get
-            instant AI ingredient breakdowns, discover healthier swaps, and track your
-            daily calories & protein effortlessly.
-          </p>
-
-          <div style={styles.heroCtas}>
-            <Link href="/register">
-              <motion.span
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-                style={styles.primaryCta}
-              >
-                <span>Get Started Free</span>
-                <ArrowRight size={16} />
-              </motion.span>
-            </Link>
-            <Link href="/scan">
-              <motion.span
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-                style={styles.secondaryCta}
-              >
-                <ScanBarcode size={16} />
-                <span>Try 1-Time Scan</span>
-              </motion.span>
-            </Link>
-          </div>
-
-          <div style={styles.trustRow}>
-            <span style={styles.trustItem}>
-              <CheckCircle2 size={14} color="#42793E" /> Open Food Facts + IFCT 2017
-            </span>
-            <span style={styles.trustItem}>
-              <ShieldCheck size={14} color="#42793E" /> Private & Secure
-            </span>
-          </div>
-        </motion.div>
-
-        {/* Interactive Preview Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 24, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 0.12, type: 'spring', stiffness: 260, damping: 24 }}
-          style={styles.previewCard}
-        >
-          <div style={styles.previewTop}>
-            <div>
-              <div style={{ fontSize: 11.5, color: '#52525B', fontWeight: 600 }}>
-                LIVE AI ANALYSIS PREVIEW
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>
-                Packaged Spread vs. Swap
-              </div>
-            </div>
-            <div style={styles.scoreBadge}>62 → 88</div>
-          </div>
-
-          <div style={styles.previewRows}>
-            <div style={styles.previewRow}>
-              <Flame size={15} color="#EA580C" />
-              <span>539 kcal / 100g · High Added Sugar (56g)</span>
-            </div>
-            <div style={styles.previewRow}>
-              <Sparkles size={15} color="#D97706" />
-              <span>Tap any ingredient for an AI deep-dive</span>
-            </div>
-            <div style={styles.previewSwap}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#1E462B' }}>
-                  HEALTHIER ALTERNATIVE
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>
-                  Natural Unsweetened Nut Butter
-                </div>
-              </div>
-              <span style={styles.swapTag}>-85% Sugar</span>
-            </div>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Instant Sample Scans */}
-      <section id="samples" style={styles.section}>
-        <div style={styles.sectionHeader}>
-          <h2 style={styles.sectionTitle}>Try a sample scan right now</h2>
-          <p style={styles.sectionSub}>
-            No account needed to explore these curated product reports.
-          </p>
-        </div>
-
-        <div style={styles.threeCol}>
-          {SAMPLES.map((s, idx) => (
-            <motion.div
-              key={s.href}
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: idx * 0.08 }}
-            >
-              <Link href={s.href} style={styles.sampleCard}>
-                <div style={styles.sampleEmoji}>{s.emoji}</div>
-                <div style={{ flex: 1 }}>
-                  <span style={styles.sampleBadge}>{s.badge}</span>
-                  <div style={styles.sampleName}>{s.name}</div>
-                  <div style={styles.sampleSub}>{s.sub}</div>
-                </div>
-                <ArrowRight size={16} color="#1E462B" />
+            <div style={styles.ctaRow}>
+              <Link href="/onboarding" style={styles.primaryBtn}>
+                <span>Get started</span>
+                <ArrowUpRight size={16} />
               </Link>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* How It Works */}
-      <section id="how-it-works" style={styles.section}>
-        <div style={styles.sectionHeader}>
-          <h2 style={styles.sectionTitle}>How Vida AI works</h2>
-          <p style={styles.sectionSub}>
-            From grocery aisle to daily calorie & protein tracking in 3 steps.
-          </p>
-        </div>
-
-        <div style={styles.threeCol}>
-          {[
-            {
-              num: '01',
-              title: 'Scan or Search Anything',
-              desc: 'Use your camera barcode scanner, search global products by name, or look up 542+ Indian whole foods from IFCT 2017.',
-              icon: <Search size={20} color="#1E462B" />,
-            },
-            {
-              num: '02',
-              title: 'AI Ingredient & Macro Clarity',
-              desc: 'Get an instant health score, macro quality check, and click any ingredient to learn what it does in your body.',
-              icon: <Sparkles size={20} color="#1E462B" />,
-            },
-            {
-              num: '03',
-              title: 'Swap & Track Daily Goals',
-              desc: 'Discover healthier category alternatives, 1-tap log your usual staples, and track calories, protein, water, and weight.',
-              icon: <BarChart3 size={20} color="#1E462B" />,
-            },
-          ].map((step) => (
-            <div key={step.num} className="vida-card" style={styles.stepCard}>
-              <div style={styles.stepTop}>
-                <div style={styles.stepIcon}>{step.icon}</div>
-                <span style={styles.stepNum}>{step.num}</span>
-              </div>
-              <h3 style={styles.stepTitle}>{step.title}</h3>
-              <p style={styles.stepDesc}>{step.desc}</p>
+              <Link href="/scan" style={styles.secondaryBtn}>
+                <ScanBarcode size={16} />
+                <span>Analyze a meal</span>
+              </Link>
             </div>
-          ))}
-        </div>
-      </section>
 
-      {/* Feature Highlights */}
-      <section id="features" style={styles.section}>
-        <div style={styles.bentoGrid}>
-          <div className="vida-card" style={styles.bentoCard}>
-            <Utensils size={20} color="#2E6A38" />
-            <h3 style={styles.bentoTitle}>My Staples & AI Meal Estimator</h3>
-            <p style={styles.bentoDesc}>
-              Save your daily chai, snacks, or gym meals for 1-tap logging—or describe home-cooked dishes in plain English to estimate macros.
-            </p>
+            <div style={styles.trustRow}>
+              <span style={styles.trustItem}>
+                <Check size={14} color="#283D16" /> Open Food Facts + IFCT 2017
+              </span>
+              <span style={styles.trustItem}>
+                <Check size={14} color="#283D16" /> Transparent AI estimates
+              </span>
+            </div>
           </div>
-          <div className="vida-card" style={styles.bentoCard}>
-            <Lock size={20} color="#2E6A38" />
-            <h3 style={styles.bentoTitle}>Allergen & Diet Guardrails</h3>
-            <p style={styles.bentoDesc}>
-              Set Vegan, Vegetarian, Gluten-Free, Dairy-Free, Low Sugar, or Keto preferences and get instant conflict alerts on scanned labels.
-            </p>
-          </div>
-          <div className="vida-card" style={styles.bentoCard}>
-            <BarChart3 size={20} color="#2E6A38" />
-            <h3 style={styles.bentoTitle}>TDEE, Water & Weight Reports</h3>
-            <p style={styles.bentoDesc}>
-              Auto-calculate your daily calorie & protein targets at signup, track hydration & body weight, and export PDF/CSV reports.
-            </p>
-          </div>
-        </div>
-      </section>
 
-      {/* Bottom CTA Banner */}
-      <section style={styles.bottomCtaSection}>
-        <div style={styles.bottomBanner}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#FFFFFF' }}>
-              Ready to eat smarter every day?
-            </h2>
-            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#D1E0D6' }}>
-              Create your free account in 30 seconds with personalized calorie & protein targets.
+          {/* Right: Olive-Green Editorial Photography */}
+          <div style={styles.heroRight}>
+            <div style={styles.heroImageFrame}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hero_indian_meal.jpg"
+                alt="Indian meal bowl with basmati rice, spiced protein, and fresh vegetables"
+                style={styles.heroImg}
+              />
+            </div>
+            <div style={styles.heroCaptionBar}>
+              <div style={{ opacity: 0.6 }}>
+                <div style={styles.captionTitle}>The Intelligence Behind Every Meal</div>
+                <div style={styles.captionSub}>
+                  Photo, barcode, nutrition label, or meal description.
+                </div>
+              </div>
+              <Link href="/scan" style={styles.captionLink}>
+                <span>Try Analyze</span>
+                <ArrowUpRight size={14} />
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* Three-Column Capability Strip */}
+        <section style={styles.pillarsGrid}>
+          <div style={styles.pillarCard}>
+            <div style={styles.pillarNum} className="font-mono-tabular">
+              01
+            </div>
+            <h2 style={styles.pillarTitle}>Analyze Any Food</h2>
+            <p style={styles.pillarDesc}>
+              Upload a meal photo, scan a packaged barcode, or describe what you ate for instant structured nutrition.
             </p>
           </div>
-          <Link href="/register" style={styles.bottomBtn}>
-            <span>Create Free Account</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-      </section>
+          <div style={styles.pillarCard}>
+            <div style={styles.pillarNum} className="font-mono-tabular">
+              02
+            </div>
+            <h2 style={styles.pillarTitle}>Ingredient Intelligence</h2>
+            <p style={styles.pillarDesc}>
+              See what each ingredient actually does in your body — with clear positive, neutral, and caution indicators.
+            </p>
+          </div>
+          <div style={styles.pillarCard}>
+            <div style={styles.pillarNum} className="font-mono-tabular">
+              03
+            </div>
+            <h2 style={styles.pillarTitle}>Supportive Daily Journal</h2>
+            <p style={styles.pillarDesc}>
+              Edit AI estimates before saving, track daily protein &amp; calories, and learn from your weekly patterns.
+            </p>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }
@@ -297,364 +129,220 @@ export function LandingView() {
 const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh',
-    background: 'radial-gradient(circle at top right, #EBF5E4 0%, #F8F6F0 45%)',
-    color: '#18181B',
+    background: '#FFFFFF',
+    color: '#111111',
   },
-  navWrap: {
-    position: 'sticky',
-    top: 0,
-    zIndex: 40,
-    background: 'rgba(248, 246, 240, 0.86)',
-    backdropFilter: 'blur(14px)',
-    borderBottom: '1px solid var(--border-warm)',
+  header: {
+    borderBottom: '1px solid #D4D4D0',
+    background: '#FFFFFF',
   },
-  navInner: {
-    maxWidth: 1200,
+  headerInner: {
+    maxWidth: 1280,
     margin: '0 auto',
-    padding: '14px 24px',
+    padding: '16px 24px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 16,
   },
   brand: {
-    display: 'inline-flex',
+    display: 'flex',
     alignItems: 'center',
     gap: 10,
   },
-  logoBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    background: '#1E462B',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandMark: {
+    width: 32,
+    height: 32,
+    background: '#111111',
+    color: '#FFFFFF',
+    display: 'grid',
+    placeItems: 'center',
+    fontSize: 15,
+    fontWeight: 600,
   },
   brandName: {
-    fontSize: 19,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-  },
-  navLinks: {
-    display: 'flex',
-    gap: 24,
-    fontSize: 14,
-    fontWeight: 500,
-    color: '#3F3F46',
-  },
-  navLink: {
-    color: '#3F3F46',
+    fontSize: 16,
+    fontWeight: 600,
+    letterSpacing: '-0.01em',
   },
   navActions: {
     display: 'flex',
     alignItems: 'center',
-    gap: 10,
+    gap: 16,
   },
-  signInBtn: {
-    padding: '8px 14px',
+  signInLink: {
     fontSize: 13.5,
-    fontWeight: 600,
-    color: '#18181B',
+    fontWeight: 500,
+    color: '#111111',
   },
-  ctaNavBtn: {
+  navCta: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 6,
-    background: '#1E462B',
+    background: '#111111',
     color: '#FFFFFF',
-    padding: '9px 16px',
-    borderRadius: 999,
+    padding: '10px 18px',
     fontSize: 13.5,
-    fontWeight: 600,
+    fontWeight: 500,
   },
-  heroSection: {
-    maxWidth: 1200,
+  main: {
+    maxWidth: 1280,
     margin: '0 auto',
-    padding: '56px 24px 36px',
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-    gap: 36,
-    alignItems: 'center',
-  },
-  heroLeft: {
+    padding: '32px 24px 64px',
     display: 'flex',
     flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 16,
+    gap: 48,
   },
-  heroBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 7,
-    background: '#EBF6E8',
-    border: '1px solid #CFE3C6',
-    borderRadius: 999,
-    padding: '6px 14px',
-    fontSize: 12.5,
+  heroGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+    gap: 32,
+    alignItems: 'stretch',
+  },
+  heroLeft: {
+    border: '1px solid #D4D4D0',
+    background: '#FFFFFF',
+    padding: 32,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    gap: 20,
+  },
+  eyebrow: {
+    fontSize: 11,
     fontWeight: 600,
-    color: '#1E462B',
+    letterSpacing: '0.06em',
+    color: '#66752A',
   },
   heroTitle: {
     margin: 0,
-    fontSize: 'clamp(34px, 4.5vw, 50px)',
-    fontWeight: 800,
+    fontSize: 44,
+    fontWeight: 300,
     lineHeight: 1.08,
     letterSpacing: '-0.03em',
-  },
-  heroHighlight: {
-    color: '#2E6A38',
+    color: '#111111',
   },
   heroSub: {
     margin: 0,
-    fontSize: 16,
-    lineHeight: 1.6,
-    color: '#52525B',
+    fontSize: 15,
+    lineHeight: 1.55,
+    color: '#6E6E6B',
     maxWidth: 520,
   },
-  heroCtas: {
+  ctaRow: {
     display: 'flex',
-    gap: 12,
     flexWrap: 'wrap',
-    marginTop: 6,
+    gap: 12,
+    paddingTop: 4,
   },
-  primaryCta: {
+  primaryBtn: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 8,
-    background: '#1E462B',
+    background: '#111111',
     color: '#FFFFFF',
-    padding: '13px 24px',
-    borderRadius: 999,
-    fontSize: 14.5,
-    fontWeight: 600,
-    cursor: 'pointer',
-    boxShadow: '0 12px 26px -10px rgba(30, 70, 43, 0.5)',
+    padding: '14px 24px',
+    fontSize: 14,
+    fontWeight: 500,
   },
-  secondaryCta: {
+  secondaryBtn: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 8,
     background: '#FFFFFF',
-    color: '#18181B',
-    border: '1px solid var(--border-warm)',
-    padding: '13px 22px',
-    borderRadius: 999,
-    fontSize: 14.5,
-    fontWeight: 600,
-    cursor: 'pointer',
+    color: '#111111',
+    border: '1px solid #111111',
+    padding: '14px 24px',
+    fontSize: 14,
+    fontWeight: 500,
   },
   trustRow: {
     display: 'flex',
-    gap: 18,
     flexWrap: 'wrap',
-    fontSize: 12.5,
-    color: '#52525B',
-    marginTop: 6,
+    gap: 18,
+    paddingTop: 8,
+    borderTop: '1px solid #E8E8E5',
   },
   trustItem: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 6,
+    fontSize: 12.5,
+    color: '#6E6E6B',
   },
-  previewCard: {
-    background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 26,
-    padding: 26,
-    boxShadow: '0 24px 60px -22px rgba(24, 24, 27, 0.14)',
-  },
-  previewTop: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  scoreBadge: {
-    background: '#EBF6E8',
-    color: '#1E462B',
-    fontWeight: 800,
-    fontSize: 14,
-    padding: '7px 14px',
-    borderRadius: 999,
-  },
-  previewRows: {
+  heroRight: {
+    background: '#66752A',
+    border: '1px solid #283D16',
     display: 'flex',
     flexDirection: 'column',
-    gap: 12,
+    justifyContent: 'space-between',
   },
-  previewRow: {
+  heroImageFrame: {
+    padding: 24,
+  },
+  heroImg: {
+    width: '100%',
+    height: 320,
+    objectFit: 'cover',
+    display: 'block',
+    border: '1px solid #283D16',
+  },
+  heroCaptionBar: {
+    background: '#283D16',
+    color: '#FFFFFF',
+    padding: '20px 24px',
     display: 'flex',
     alignItems: 'center',
-    gap: 10,
-    background: '#FAF8F3',
-    padding: '11px 14px',
-    borderRadius: 14,
-    fontSize: 13.5,
+    justifyContent: 'space-between',
+    gap: 16,
+    flexWrap: 'wrap',
+  },
+  captionTitle: {
+    fontSize: 16,
     fontWeight: 500,
   },
-  previewSwap: {
-    background: 'linear-gradient(135deg, #EEF6E8 0%, #DCECD5 100%)',
-    border: '1px solid #CFE3C6',
-    borderRadius: 16,
-    padding: '14px 16px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  swapTag: {
-    background: '#1E462B',
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: 700,
-    padding: '5px 11px',
-    borderRadius: 999,
-  },
-  section: {
-    maxWidth: 1200,
-    margin: '0 auto',
-    padding: '36px 24px',
-  },
-  sectionHeader: {
-    marginBottom: 22,
-  },
-  sectionTitle: {
-    margin: 0,
-    fontSize: 26,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-  },
-  sectionSub: {
-    margin: '6px 0 0',
-    fontSize: 14.5,
-    color: '#52525B',
-  },
-  threeCol: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
-    gap: 18,
-  },
-  sampleCard: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 14,
-    background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 20,
-    padding: '18px 20px',
-    boxShadow: 'var(--shadow-card)',
-  },
-  sampleEmoji: {
-    fontSize: 30,
-    width: 50,
-    height: 50,
-    borderRadius: 14,
-    background: '#FAF8F3',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  sampleBadge: {
-    display: 'inline-block',
-    fontSize: 10.5,
-    fontWeight: 700,
-    background: '#EBF6E8',
-    color: '#2E6A38',
-    padding: '2px 8px',
-    borderRadius: 999,
-    marginBottom: 4,
-  },
-  sampleName: {
-    fontSize: 15,
-    fontWeight: 700,
-  },
-  sampleSub: {
-    fontSize: 12,
-    color: '#6B7280',
+  captionSub: {
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.7)',
     marginTop: 2,
   },
-  stepCard: {
-    padding: 24,
-  },
-  stepTop: {
-    display: 'flex',
-    justifyContent: 'space-between',
+  captionLink: {
+    display: 'inline-flex',
     alignItems: 'center',
-    marginBottom: 14,
-  },
-  stepIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    background: '#EBF6E8',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNum: {
+    gap: 6,
+    background: '#111111',
+    color: '#FFFFFF',
+    padding: '10px 16px',
     fontSize: 13,
-    fontWeight: 800,
-    color: '#9CA3AF',
+    fontWeight: 500,
   },
-  stepTitle: {
-    margin: '0 0 8px',
-    fontSize: 17,
-    fontWeight: 700,
-  },
-  stepDesc: {
-    margin: 0,
-    fontSize: 13.5,
-    lineHeight: 1.55,
-    color: '#52525B',
-  },
-  bentoGrid: {
+  pillarsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-    gap: 18,
+    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+    gap: 24,
   },
-  bentoCard: {
+  pillarCard: {
+    border: '1px solid #D4D4D0',
+    background: '#F5F5F3',
     padding: 24,
     display: 'flex',
     flexDirection: 'column',
     gap: 10,
   },
-  bentoTitle: {
-    margin: 0,
-    fontSize: 16.5,
-    fontWeight: 700,
+  pillarNum: {
+    fontSize: 12,
+    color: '#66752A',
+    fontWeight: 600,
   },
-  bentoDesc: {
+  pillarTitle: {
+    margin: 0,
+    fontSize: 18,
+    fontWeight: 500,
+    color: '#111111',
+  },
+  pillarDesc: {
     margin: 0,
     fontSize: 13.5,
-    lineHeight: 1.55,
-    color: '#52525B',
-  },
-  bottomCtaSection: {
-    maxWidth: 1200,
-    margin: '0 auto',
-    padding: '24px 24px 64px',
-  },
-  bottomBanner: {
-    background: 'linear-gradient(115deg, #173424 0%, #2B503B 100%)',
-    borderRadius: 24,
-    padding: '32px 32px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 18,
-  },
-  bottomBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 8,
-    background: '#FFFFFF',
-    color: '#173424',
-    padding: '13px 22px',
-    borderRadius: 999,
-    fontSize: 14,
-    fontWeight: 700,
+    lineHeight: 1.5,
+    color: '#6E6E6B',
   },
 };

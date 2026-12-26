@@ -195,8 +195,22 @@ export default function ProfilePage() {
     weightHistory.length > 0
       ? weightHistory[weightHistory.length - 1].weightKg
       : weightKg;
+  const heightMeters = Math.round((Math.max(heightCm, 100) / 100) * 100) / 100;
   const bmiRaw = effectiveWeightKg / Math.pow(Math.max(heightCm, 100) / 100, 2);
   const bmi = Math.round(bmiRaw * 10) / 10;
+  const bmrPreview = Math.round(
+    10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161)
+  );
+  const activityMultiplier =
+    activityLevel === 'sedentary'
+      ? 1.2
+      : activityLevel === 'light'
+        ? 1.375
+        : activityLevel === 'moderate'
+          ? 1.55
+          : 1.725;
+  const tdeePreview = Math.round(bmrPreview * activityMultiplier);
+  const goalDelta = fitnessGoal === 'lose' ? -450 : fitnessGoal === 'gain' ? 300 : 0;
   const bmiCategory =
     bmi < 18.5
       ? 'Underweight'
@@ -248,7 +262,7 @@ export default function ProfilePage() {
         <div className="vida-card" style={{ padding: 32, textAlign: 'center' }}>
           <h2 style={{ marginTop: 0 }}>Sign in to manage your profile</h2>
           <p style={{ color: 'var(--text-secondary)', marginBottom: 20 }}>
-            Your calorie targets, biometrics, and food logs are tied to your Vida AI account.
+            Your calorie targets, biometrics, and food logs are tied to your Vida.ai account.
           </p>
           <Link href="/login" style={styles.primaryBtn}>
             Sign In
@@ -391,6 +405,16 @@ export default function ProfilePage() {
                       </div>
                     </div>
                   </div>
+
+                  <div style={styles.formulaBox}>
+                    <div style={styles.formulaTitle}>HOW BMI IS CALCULATED</div>
+                    <div className="font-mono-tabular" style={styles.formulaText}>
+                      {effectiveWeightKg} kg ÷ ({heightMeters.toFixed(2)} m)² = <strong>{bmi}</strong>
+                    </div>
+                    <div style={styles.formulaNote}>
+                      Uses {weightHistory.length > 0 ? 'your latest logged weight' : 'your profile weight'} and height ({heightCm} cm).
+                    </div>
+                  </div>
                 </section>
 
                 {/* Your Goals */}
@@ -497,7 +521,7 @@ export default function ProfilePage() {
                                 style={{
                                   width: 8,
                                   height: 8,
-                                  borderRadius: 2,
+                                  borderRadius: 0,
                                   background: tier.color,
                                 }}
                               />
@@ -509,6 +533,16 @@ export default function ProfilePage() {
                           </div>
                         );
                       })}
+                    </div>
+                  </div>
+
+                  <div style={styles.formulaBox}>
+                    <div style={styles.formulaTitle}>HOW BMI IS CALCULATED</div>
+                    <div className="font-mono-tabular" style={styles.formulaText}>
+                      {effectiveWeightKg} kg ÷ ({heightMeters.toFixed(2)} m)² = <strong>{bmi}</strong>
+                    </div>
+                    <div style={styles.formulaNote}>
+                      Uses {weightHistory.length > 0 ? 'your latest logged weight' : 'your profile weight'} and height ({heightCm} cm).
                     </div>
                   </div>
                 </section>
@@ -595,6 +629,16 @@ export default function ProfilePage() {
                       <strong>
                         {protein}P · {carbs}C · {fat}F
                       </strong>
+                    </div>
+                  </div>
+
+                  <div style={styles.formulaBox}>
+                    <div style={styles.formulaTitle}>HOW BMI IS CALCULATED</div>
+                    <div className="font-mono-tabular" style={styles.formulaText}>
+                      {effectiveWeightKg} kg ÷ ({heightMeters.toFixed(2)} m)² = <strong>{bmi}</strong>
+                    </div>
+                    <div style={styles.formulaNote}>
+                      Uses {weightHistory.length > 0 ? 'your latest logged weight' : 'your profile weight'} and height ({heightCm} cm).
                     </div>
                   </div>
                 </section>
@@ -778,6 +822,19 @@ export default function ProfilePage() {
                 </div>
               </div>
 
+              <div style={{ ...styles.formulaBox, marginTop: 14 }}>
+                <div style={styles.formulaTitle}>HOW CALORIES &amp; MACROS ARE CALCULATED (MIFFLIN-ST JEOR)</div>
+                <div className="font-mono-tabular" style={styles.formulaText}>
+                  BMR = 10×{weightKg} + 6.25×{heightCm} − 5×{age} {gender === 'male' ? '+ 5' : '− 161'} = <strong>{bmrPreview} kcal</strong>
+                </div>
+                <div className="font-mono-tabular" style={styles.formulaText}>
+                  TDEE = {bmrPreview} × {activityMultiplier} ({activityLevel}) = <strong>{tdeePreview} kcal</strong> · Goal ({goalDelta >= 0 ? `+${goalDelta}` : goalDelta}) = <strong>{Math.max(tdeePreview + goalDelta, 1200)} kcal</strong>
+                </div>
+                <div style={styles.formulaNote}>
+                  Macros: Protein = 1.8g × weight ({Math.round(weightKg * 1.8)}g), Fat = 25% of calories, Carbs = remaining calories (min 50g).
+                </div>
+              </div>
+
               <div style={{ ...styles.formGrid, marginTop: 18 }}>
                 <label style={styles.label}>
                   Daily Calorie Goal (kcal)
@@ -844,7 +901,7 @@ export default function ProfilePage() {
             <form onSubmit={handleSave} className="vida-card" style={styles.formCard}>
               <h3 style={styles.cardTitle}>Dietary Preferences & Allergen Guardrails</h3>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0 16px' }}>
-                Vida AI automatically flags packaged products that conflict with your selected preferences.
+                Vida.ai automatically flags packaged products that conflict with your selected preferences.
               </p>
               <div style={styles.chipGrid}>
                 {DIET_OPTIONS.map((tag) => {
@@ -879,7 +936,7 @@ export default function ProfilePage() {
             <section className="vida-card" style={styles.formCard}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                 <Crown size={20} color="#D97706" fill="#F5B942" />
-                <h3 style={styles.cardTitle}>Vida AI Membership</h3>
+                <h3 style={styles.cardTitle}>Vida.ai Membership</h3>
               </div>
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                 You currently have full access to barcode scanning, IFCT Indian foods, AI nutrition & ingredient analysis, daily staples, and personalized reports.
@@ -897,15 +954,16 @@ const styles: Record<string, React.CSSProperties> = {
   heroBanner: {
     position: 'relative',
     overflow: 'hidden',
-    background: 'linear-gradient(105deg, #F0F3E7 0%, #D3E2CB 55%, #7EA27A 100%)',
-    border: '1px solid #CFE0C6',
-    borderRadius: 22,
+    background: '#66752A',
+    border: '1px solid #283D16',
+    borderRadius: 0,
     padding: '22px 26px',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 16,
+    color: '#FFFFFF',
   },
   heroMountains: {
     position: 'absolute',
@@ -924,16 +982,15 @@ const styles: Record<string, React.CSSProperties> = {
   heroAvatar: {
     width: 68,
     height: 68,
-    borderRadius: 999,
-    background: '#1E462B',
+    borderRadius: 9999,
+    background: '#111111',
     color: '#FFFFFF',
     fontSize: 26,
-    fontWeight: 700,
+    fontWeight: 600,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    border: '3px solid #FFFFFF',
-    boxShadow: '0 8px 20px rgba(27, 58, 41, 0.2)',
+    border: '2px solid #FFFFFF',
   },
   heroName: { margin: 0, fontSize: 22, fontWeight: 700, color: '#18181B' },
   heroRole: {
@@ -961,7 +1018,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     color: '#18181B',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '9px 18px',
     fontSize: 13,
     fontWeight: 600,
@@ -973,7 +1030,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: 'wrap',
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: 5,
   },
   tabBtn: {
@@ -983,7 +1040,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: 'none',
     background: 'transparent',
     padding: '9px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 600,
     cursor: 'pointer',
@@ -993,7 +1050,7 @@ const styles: Record<string, React.CSSProperties> = {
   tabActiveBg: {
     position: 'absolute',
     inset: 0,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#1E462B',
   },
   overviewStack: { display: 'flex', flexDirection: 'column', gap: 16 },
@@ -1016,7 +1073,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 10,
   },
   statTile: {
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '11px 12px',
     display: 'flex',
     alignItems: 'center',
@@ -1030,7 +1087,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 4,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '4px 10px',
     fontSize: 11.5,
     fontWeight: 600,
@@ -1039,7 +1096,7 @@ const styles: Record<string, React.CSSProperties> = {
   goalIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#EBF6E8',
     display: 'flex',
     alignItems: 'center',
@@ -1048,14 +1105,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
   goalBarWrap: {
     height: 10,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#EDEAE0',
     overflow: 'hidden',
     marginBottom: 12,
   },
   goalBarFill: {
     height: '100%',
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#58A52A',
   },
   goalFooterRow: {
@@ -1069,7 +1126,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 5,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '4px 10px',
     fontSize: 11.5,
     fontWeight: 600,
@@ -1101,8 +1158,31 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '4px 8px',
-    borderRadius: 8,
+    borderRadius: 0,
     fontSize: 12,
+  },
+  formulaBox: {
+    marginTop: 14,
+    padding: '10px 12px',
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  formulaTitle: {
+    fontSize: 10.5,
+    fontWeight: 600,
+    letterSpacing: '0.06em',
+    color: '#283D16',
+  },
+  formulaText: {
+    fontSize: 12,
+    color: '#111111',
+  },
+  formulaNote: {
+    fontSize: 11.5,
+    color: '#6E6E6B',
   },
   viewHistLink: {
     display: 'inline-flex',
@@ -1136,7 +1216,7 @@ const styles: Record<string, React.CSSProperties> = {
   wFill: {
     width: '100%',
     borderRadius: '6px 6px 3px 3px',
-    background: 'linear-gradient(180deg, #42793E 0%, #9BD482 100%)',
+    background: '#66752A',
   },
   prefRows: { display: 'flex', flexDirection: 'column', gap: 10 },
   prefRow: {
@@ -1144,7 +1224,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '8px 10px',
-    borderRadius: 10,
+    borderRadius: 0,
     background: '#FAF8F3',
     fontSize: 12.5,
   },
@@ -1154,7 +1234,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '9px 10px',
-    borderRadius: 10,
+    borderRadius: 0,
     background: '#FAF8F3',
     border: 'none',
     fontSize: 13,
@@ -1179,7 +1259,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   input: {
     padding: '10px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     fontSize: 14,
@@ -1191,7 +1271,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 6,
     padding: '9px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     fontSize: 13,
     cursor: 'pointer',
@@ -1204,7 +1284,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1E462B',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '11px 20px',
     fontSize: 14,
     fontWeight: 600,
@@ -1217,7 +1297,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#EEF6E8',
     color: '#1B3A29',
     border: '1px solid #CFE3C6',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '10px 16px',
     fontSize: 13,
     fontWeight: 600,
@@ -1227,7 +1307,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-green-soft)',
     color: '#166534',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 500,
   },
@@ -1235,7 +1315,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     color: 'var(--accent-red)',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 500,
   },

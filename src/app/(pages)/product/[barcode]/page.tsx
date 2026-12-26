@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { classifyApiFailure } from '@/lib/api-error';
+import { AnalysisConfidenceIndicator } from '@/components/fallbacks/AnalysisConfidenceIndicator';
+import { AnalysisErrorState } from '@/components/fallbacks/AnalysisErrorState';
+import { BarcodeNotFound } from '@/components/fallbacks/BarcodeNotFound';
+import type { ManualNutritionPayload } from '@/components/fallbacks/ManualNutritionEntry';
 import type { AIAnalysis, IngredientInsight, NutrientProfile } from '@/lib/schemas';
 
 interface ProductData {
@@ -28,6 +33,7 @@ interface ProductData {
   name: string;
   brand: string;
   imageUrl: string | null;
+  source?: string;
   categories: string[];
   ingredientsText: string;
   nutriScore: string | null;
@@ -45,6 +51,7 @@ interface AlternativeItem {
   name: string;
   brand: string;
   imageUrl: string | null;
+  source?: string;
   nutriScore: string | null;
   novaGroup: number | null;
   per100g: NutrientProfile;
@@ -75,6 +82,7 @@ function ProductDetailContent() {
   const [product, setProduct] = useState<ProductData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'alternatives'>('overview');
   const [basis, setBasis] = useState<'per100g' | 'perServing'>('per100g');
@@ -101,16 +109,18 @@ function ProductDetailContent() {
   const [loadingIngredient, setLoadingIngredient] = useState(false);
   const [ingredientError, setIngredientError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadProduct = React.useCallback(() => {
     if (!barcode) return;
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
 
     void apiFetch<{ product: ProductData }>(`/api/products/${encodeURIComponent(barcode)}`).then(
       (res) => {
         setLoading(false);
         if (!res.ok || !res.data?.product) {
-          setError(res.error || 'Product not found');
+          setErrorStatus(res.status || 500);
+          setError(res.error || 'Product unavailable in current database');
           return;
         }
         const loaded = res.data.product;
@@ -136,6 +146,45 @@ function ProductDetailContent() {
       }
     );
   }, [barcode, apiFetch, user]);
+
+  useEffect(() => {
+    loadProduct();
+  }, [loadProduct]);
+
+  async function handleSubmitMissingProduct(payload: ManualNutritionPayload) {
+    const res = await apiFetch<{ product: ProductData }>(
+      `/api/products/${encodeURIComponent(barcode)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: payload.name,
+          brand: payload.brand,
+          servingSize: payload.servingLabel,
+          ingredientsText: payload.ingredientsText,
+          nutrients: {
+            calories: payload.calories,
+            protein: payload.protein,
+            carbs: payload.carbs,
+            sugar: payload.sugar,
+            fat: payload.fat,
+            fiber: payload.fiber,
+            sodiumMg: payload.sodiumMg,
+          },
+        }),
+      }
+    );
+    if (!res.ok || !res.data?.product) {
+      setError(
+        res.status === 401
+          ? 'Please sign in to submit a missing product to the database.'
+          : res.error || 'Failed to save product.'
+      );
+      return;
+    }
+    setError(null);
+    setErrorStatus(null);
+    setProduct(res.data.product);
+  }
 
   async function runAnalysis(force = false) {
     if (!product) return;
@@ -317,14 +366,19 @@ function ProductDetailContent() {
         <div className="vida-card" style={{ padding: 36, textAlign: 'center' }}>
           Loading product information...
         </div>
+      ) : errorStatus === 404 || (!product && !error) ? (
+        <BarcodeNotFound
+          barcode={barcode}
+          onProductSubmitted={handleSubmitMissingProduct}
+        />
       ) : error || !product ? (
-        <div className="vida-card" style={{ padding: 36, textAlign: 'center' }}>
-          <h2 style={{ marginTop: 0 }}>Product not found</h2>
-          <p style={{ color: 'var(--text-secondary)' }}>{error}</p>
-          <Link href="/scan" style={styles.blackBtn}>
-            Try another barcode
-          </Link>
-        </div>
+        <AnalysisErrorState
+          failure={classifyApiFailure({
+            status: errorStatus ?? undefined,
+            error,
+          })}
+          onRetry={loadProduct}
+        />
       ) : (
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -346,6 +400,18 @@ function ProductDetailContent() {
                 )}
               </div>
               <div>
+                <div style={{ marginBottom: 6 }}>
+                  <AnalysisConfidenceIndicator
+                    provenance={product.source === 'manual' ? 'user_entered' : 'verified_db'}
+                    sourceLabel={
+                      product.source === 'ifct2017'
+                        ? 'IFCT 2017'
+                        : product.source === 'manual'
+                          ? 'User Submitted'
+                          : 'Open Food Facts'
+                    }
+                  />
+                </div>
                 <h2 style={styles.productName}>{product.name}</h2>
                 <p style={styles.brandText}>{product.brand}</p>
                 <div style={styles.badgesRow}>
@@ -480,7 +546,12 @@ function ProductDetailContent() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
-                style={styles.stack}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                  gap: 20,
+                  alignItems: 'start',
+                }}
               >
                 {/* 1. TOP PRIORITY: AI Nutrition Analysis */}
                 <section className="vida-card" style={styles.card}>
@@ -722,8 +793,8 @@ function ProductDetailContent() {
                   )}
                 </section>
 
-                {/* 2. Nutrition Facts & Raw Ingredients */}
-                <div style={styles.twoCol}>
+                {/* 2. Right Column: Nutrition Facts & Raw Ingredients side-by-side */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                   <section className="vida-card" style={styles.card}>
                     <div style={styles.cardHeaderRow}>
                       <h3 style={styles.cardTitle}>
@@ -1101,7 +1172,7 @@ const styles: Record<string, React.CSSProperties> = {
   imgBox: {
     width: 78,
     height: 78,
-    borderRadius: 18,
+    borderRadius: 0,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
     display: 'flex',
@@ -1136,7 +1207,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11.5,
     fontWeight: 600,
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   novaBadge: {
     background: 'var(--accent-amber-soft)',
@@ -1144,14 +1215,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11.5,
     fontWeight: 600,
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   servingBadge: {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
     fontSize: 11.5,
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
     color: '#52525B',
   },
   headerActions: {
@@ -1165,7 +1236,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#F5B942',
     color: '#18181B',
     border: 'none',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '11px 18px',
     fontSize: 13.5,
     fontWeight: 700,
@@ -1178,7 +1249,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#18181B',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '10px 18px',
     fontSize: 13.5,
     fontWeight: 600,
@@ -1188,7 +1259,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-green-soft)',
     color: '#166534',
     padding: '12px 18px',
-    borderRadius: 14,
+    borderRadius: 0,
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1203,7 +1274,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   select: {
     padding: '9px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     fontSize: 13.5,
@@ -1228,7 +1299,7 @@ const styles: Record<string, React.CSSProperties> = {
     right: 0,
     bottom: -2,
     height: 3,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#F5B942',
   },
   twoCol: {
@@ -1255,12 +1326,12 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 4,
     background: '#FAF8F3',
     padding: 3,
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
   },
   basisBtn: {
     border: 'none',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '5px 12px',
     fontSize: 12,
     fontWeight: 600,
@@ -1276,7 +1347,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '8px 10px',
-    borderRadius: 12,
+    borderRadius: 0,
     background: '#FAF8F3',
   },
   ingredientsText: {
@@ -1308,7 +1379,7 @@ const styles: Record<string, React.CSSProperties> = {
   scoreCircle: {
     width: 82,
     height: 82,
-    borderRadius: 999,
+    borderRadius: 0,
     border: '6px solid #F5B942',
     background: '#FFFDF7',
     display: 'flex',
@@ -1342,7 +1413,7 @@ const styles: Record<string, React.CSSProperties> = {
     marginLeft: 'auto',
     width: 34,
     height: 34,
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     display: 'flex',
@@ -1375,7 +1446,7 @@ const styles: Record<string, React.CSSProperties> = {
   summaryCallout: {
     background: 'var(--accent-amber-soft)',
     border: '1px solid #F6DDA0',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 16px',
     fontSize: 13.5,
   },
@@ -1390,7 +1461,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 14,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: 0,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
   },
@@ -1402,7 +1473,7 @@ const styles: Record<string, React.CSSProperties> = {
   altImgBox: {
     width: 56,
     height: 56,
-    borderRadius: 12,
+    borderRadius: 0,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     display: 'flex',
@@ -1431,7 +1502,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11,
     fontWeight: 600,
     padding: '3px 8px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   altRankBadge: {
     background: '#E8F7DF',
@@ -1439,7 +1510,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     fontSize: 12.5,
     padding: '6px 12px',
-    borderRadius: 999,
+    borderRadius: 0,
     whiteSpace: 'nowrap',
   },
   sourceAttribution: {
@@ -1456,7 +1527,7 @@ const styles: Record<string, React.CSSProperties> = {
   mqBox: {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 14px',
   },
   mqLabel: {
@@ -1478,7 +1549,7 @@ const styles: Record<string, React.CSSProperties> = {
   ingCardBtn: {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 14px',
     textAlign: 'left',
     cursor: 'pointer',
@@ -1495,7 +1566,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 6,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '7px 12px',
     fontSize: 12.5,
     fontWeight: 500,
@@ -1520,7 +1591,7 @@ const styles: Record<string, React.CSSProperties> = {
     overflowY: 'auto',
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 24,
+    borderRadius: 0,
     padding: 24,
     boxShadow: '0 24px 60px rgba(24, 24, 27, 0.22)',
   },
@@ -1533,7 +1604,7 @@ const styles: Record<string, React.CSSProperties> = {
   modalIcon: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 0,
     background: 'var(--accent-amber-soft)',
     display: 'flex',
     alignItems: 'center',
@@ -1542,7 +1613,7 @@ const styles: Record<string, React.CSSProperties> = {
   modalClose: {
     width: 34,
     height: 34,
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     display: 'flex',
@@ -1566,7 +1637,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
     color: '#18181B',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '10px 14px',
     fontSize: 13,
     fontWeight: 600,
@@ -1576,7 +1647,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     border: '1px solid #FECACA',
     color: '#991B1B',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 16px',
     display: 'flex',
     alignItems: 'center',
@@ -1594,7 +1665,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11,
     fontWeight: 600,
     padding: '3px 8px',
-    borderRadius: 999,
+    borderRadius: 0,
     whiteSpace: 'nowrap',
   },
   ingExplain: {
@@ -1612,7 +1683,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     fontWeight: 600,
     padding: '5px 11px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
   },
 };

@@ -91,7 +91,7 @@ export default function ApiTestingWorkbench() {
     <main style={styles.page}>
       <header style={styles.header}>
         <div>
-          <h1 style={styles.title}>VIDA AI — API Testing Workbench</h1>
+          <h1 style={styles.title}>Vida.ai — API Testing Workbench</h1>
           <p style={styles.subtitle}>
             Interactive backend console for Auth (HTTP-only JWT), Open Food Facts, Groq AI, Food Logs, and Reports.
           </p>
@@ -484,7 +484,7 @@ const styles: Record<string, React.CSSProperties> = {
   card: {
     background: 'var(--panel)',
     border: '1px solid var(--panel-border)',
-    borderRadius: 10,
+    borderRadius: 0,
     padding: 16,
   },
   cardTitle: {
@@ -511,7 +511,7 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
     minWidth: 120,
     padding: '8px 10px',
-    borderRadius: 6,
+    borderRadius: 0,
     border: '1px solid var(--panel-border)',
     background: 'var(--input-bg)',
     color: 'var(--text)',
@@ -524,7 +524,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   btnPrimary: {
     padding: '8px 12px',
-    borderRadius: 6,
+    borderRadius: 0,
     border: 'none',
     background: 'var(--accent)',
     color: '#032217',
@@ -534,7 +534,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   btnSecondary: {
     padding: '8px 12px',
-    borderRadius: 6,
+    borderRadius: 0,
     border: '1px solid var(--panel-border)',
     background: '#1b2434',
     color: 'var(--text)',
@@ -544,7 +544,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   btnDanger: {
     padding: '8px 12px',
-    borderRadius: 6,
+    borderRadius: 0,
     border: 'none',
     background: 'var(--danger)',
     color: '#fff',
@@ -554,7 +554,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   chip: {
     padding: '4px 8px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--panel-border)',
     background: 'var(--input-bg)',
     color: 'var(--text)',
@@ -592,7 +592,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   badge: {
     padding: '3px 8px',
-    borderRadius: 6,
+    borderRadius: 0,
     fontSize: 12,
     fontWeight: 600,
     color: '#fff',
@@ -607,7 +607,7 @@ const styles: Record<string, React.CSSProperties> = {
   pre: {
     margin: 0,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 0,
     background: 'var(--input-bg)',
     border: '1px solid var(--panel-border)',
     fontSize: 12,

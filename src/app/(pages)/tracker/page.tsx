@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { OCRFailureState } from '@/components/fallbacks/OCRFailureState';
 import type { MealEstimate, NutritionLabelParse } from '@/lib/schemas';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -188,6 +189,17 @@ export default function TrackerPage() {
   const [oilTbsp, setOilTbsp] = useState<number>(0);
   const [ocrText, setOcrText] = useState('');
   const [ocrProcessing, setOcrProcessing] = useState(false);
+  const [ocrIssue, setOcrIssue] = useState<string | null>(null);
+  const [ocrExtractedFields, setOcrExtractedFields] = useState<
+    Array<{ label: string; value: string }>
+  >([]);
+  const [ocrMissingFields, setOcrMissingFields] = useState<string[]>([]);
+  const ocrInputRef = useRef<HTMLInputElement | null>(null);
+  const [logIdempotencyKey, setLogIdempotencyKey] = useState<string>(() =>
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `log-${Date.now()}`
+  );
 
   // Barcode & Custom / Editable Estimate state
   const [barcode, setBarcode] = useState('');
@@ -396,15 +408,32 @@ export default function TrackerPage() {
     if (!file) return;
     setOcrProcessing(true);
     setFormError(null);
+    setOcrIssue(null);
     try {
       const Tesseract = await import('tesseract.js');
       const { data } = await Tesseract.recognize(file, 'eng');
       setOcrText(data.text);
       if (data.text.trim().length >= 8) {
         await parseLabelText(data.text);
+      } else {
+        setOcrExtractedFields([]);
+        setOcrMissingFields([
+          'Calories',
+          'Protein',
+          'Carbs',
+          'Sugar',
+          'Fat',
+          'Fiber',
+          'Sodium',
+        ]);
+        setOcrIssue(
+          'Could not detect readable nutrition text in this photo. Retake in brighter light or enter values manually.'
+        );
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not read text from image.');
+      setOcrIssue(
+        err instanceof Error ? err.message : 'Could not read text from image.'
+      );
     } finally {
       setOcrProcessing(false);
     }
@@ -413,26 +442,58 @@ export default function TrackerPage() {
   async function parseLabelText(raw: string) {
     setEstimating(true);
     setFormError(null);
+    setOcrIssue(null);
     const res = await apiFetch<{ parsed: NutritionLabelParse }>('/api/logs/parse-label', {
       method: 'POST',
       body: JSON.stringify({ rawText: raw, productNameHint: customName || undefined }),
     });
     setEstimating(false);
     if (!res.ok || !res.data?.parsed) {
-      setFormError(res.error || 'Could not parse nutrition label');
+      setOcrIssue(res.error || 'Could not parse nutrition label. Edit the text or enter values manually.');
       return;
     }
     const p = res.data.parsed;
     setCustomName(p.productName);
     setPortionLabel(p.servingSize);
-    setCustomCalories(Math.round(p.nutrients.calories ?? 0));
-    setCustomProtein(p.nutrients.protein ?? 0);
-    setCustomCarbs(p.nutrients.carbs ?? 0);
-    setCustomSugar(p.nutrients.sugar ?? 0);
-    setCustomFat(p.nutrients.fat ?? 0);
-    setCustomFiber(p.nutrients.fiber ?? 0);
-    setCustomSodiumMg(p.nutrients.sodiumMg ?? 0);
-    setAiAssumptions(`Extracted from label (${p.servingSize}). Review and edit below if needed.`);
+
+    const extracted: Array<{ label: string; value: string }> = [];
+    const missing: string[] = [];
+
+    const trackField = (label: string, val: number | null, unit: string) => {
+      if (val !== null && val !== undefined) {
+        extracted.push({ label, value: `${val} ${unit}` });
+      } else {
+        missing.push(label);
+      }
+    };
+
+    trackField('Calories', p.nutrients.calories, 'kcal');
+    trackField('Protein', p.nutrients.protein, 'g');
+    trackField('Carbs', p.nutrients.carbs, 'g');
+    trackField('Sugar', p.nutrients.sugar, 'g');
+    trackField('Fat', p.nutrients.fat, 'g');
+    trackField('Fiber', p.nutrients.fiber, 'g');
+    trackField('Sodium', p.nutrients.sodiumMg, 'mg');
+
+    setOcrExtractedFields(extracted);
+    setOcrMissingFields(missing);
+
+    if (p.nutrients.calories !== null) setCustomCalories(Math.round(p.nutrients.calories));
+    if (p.nutrients.protein !== null) setCustomProtein(p.nutrients.protein);
+    if (p.nutrients.carbs !== null) setCustomCarbs(p.nutrients.carbs);
+    if (p.nutrients.sugar !== null) setCustomSugar(p.nutrients.sugar);
+    if (p.nutrients.fat !== null) setCustomFat(p.nutrients.fat);
+    if (p.nutrients.fiber !== null) setCustomFiber(p.nutrients.fiber);
+    if (p.nutrients.sodiumMg !== null) setCustomSodiumMg(p.nutrients.sodiumMg);
+
+    if (missing.length > 0) {
+      setOcrIssue(
+        `Some fields could not be read from the label (${missing.join(', ')}). Review and fill them manually if known.`
+      );
+    }
+    setAiAssumptions(
+      `OCR extracted from label (${p.servingSize}). ${missing.length > 0 ? 'Missing fields were not invented.' : 'All core fields detected.'}`
+    );
     setAiConfidence('label OCR');
   }
 
@@ -596,6 +657,7 @@ export default function TrackerPage() {
             barcode: barcode.trim(),
             mealType,
             servings,
+            idempotencyKey: logIdempotencyKey,
             loggedAt: `${selectedDate}T12:00:00.000Z`,
           }
         : {
@@ -603,6 +665,7 @@ export default function TrackerPage() {
             ...(customBrand.trim() ? { brand: customBrand.trim() } : {}),
             mealType,
             servings,
+            idempotencyKey: logIdempotencyKey,
             loggedAt: `${selectedDate}T12:00:00.000Z`,
             dataSource:
               mode === 'ai'
@@ -627,6 +690,12 @@ export default function TrackerPage() {
       setFormError(res.error || 'Could not log food');
       return;
     }
+
+    setLogIdempotencyKey(
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `log-${Date.now()}`
+    );
 
     if (saveAsStaple && mode !== 'barcode' && customName.trim()) {
       await apiFetch('/api/staples', {
@@ -971,12 +1040,21 @@ export default function TrackerPage() {
                           {ocrProcessing ? 'Reading label text...' : 'Choose Label Photo'}
                         </span>
                         <input
+                          ref={ocrInputRef}
                           type="file"
                           accept="image/*"
                           onChange={(e) => void handleLabelImageUpload(e)}
                           style={{ display: 'none' }}
                         />
                       </label>
+                      {(ocrIssue || ocrMissingFields.length > 0) && (
+                        <OCRFailureState
+                          errorMessage={ocrIssue}
+                          extractedFields={ocrExtractedFields}
+                          missingFields={ocrMissingFields}
+                          onRetakeUpload={() => ocrInputRef.current?.click()}
+                        />
+                      )}
                       <textarea
                         rows={3}
                         value={ocrText}
@@ -1617,7 +1695,7 @@ const styles: Record<string, React.CSSProperties> = {
   iconBtn: {
     width: 34,
     height: 34,
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FFFFFF',
     display: 'flex',
@@ -1627,7 +1705,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   dateInput: {
     padding: '7px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FFFFFF',
     fontSize: 13,
@@ -1640,7 +1718,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FFFFFF',
     color: '#18181B',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '8px 14px',
     fontSize: 12.5,
     fontWeight: 600,
@@ -1653,7 +1731,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1E462B',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '9px 18px',
     fontSize: 13,
     fontWeight: 600,
@@ -1664,7 +1742,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: '1px solid #CFE3C6',
     color: '#1B3A29',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
     display: 'flex',
     justifyContent: 'space-between',
@@ -1695,7 +1773,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   weekDayBtn: {
     border: 'none',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '9px 4px',
     display: 'flex',
     flexDirection: 'column',
@@ -1706,7 +1784,7 @@ const styles: Record<string, React.CSSProperties> = {
   weekDot: {
     width: 5,
     height: 5,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#8CE05A',
     marginTop: 2,
   },
@@ -1728,7 +1806,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     gap: 12,
     padding: '10px 12px',
-    borderRadius: 14,
+    borderRadius: 0,
     background: '#FAF8F3',
     flexWrap: 'wrap',
   },
@@ -1741,7 +1819,7 @@ const styles: Record<string, React.CSSProperties> = {
   mealIconCircle: {
     width: 34,
     height: 34,
-    borderRadius: 999,
+    borderRadius: 0,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1770,7 +1848,7 @@ const styles: Record<string, React.CSSProperties> = {
   miniCopyBtn: {
     width: 26,
     height: 26,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     display: 'flex',
@@ -1782,7 +1860,7 @@ const styles: Record<string, React.CSSProperties> = {
   plusBtn: {
     width: 26,
     height: 26,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#2E6A38',
     border: 'none',
     display: 'flex',
@@ -1810,7 +1888,7 @@ const styles: Record<string, React.CSSProperties> = {
   comboBuilder: {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: 12,
     marginBottom: 10,
     display: 'flex',
@@ -1823,7 +1901,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     background: '#EEF6E8',
     border: '1px solid #BFD9B4',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '5px 10px',
     gap: 6,
     fontSize: 12.5,
@@ -1833,7 +1911,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     background: '#F4F8F1',
     border: '1px solid #D7EACF',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '5px 10px',
     gap: 6,
     fontSize: 12.5,
@@ -1858,9 +1936,9 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
   },
   aiJournalBanner: {
-    background: 'linear-gradient(135deg, #EEF6E8 0%, #DCECD5 100%)',
-    border: '1px solid #CFE3C6',
-    borderRadius: 18,
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    borderRadius: 0,
     padding: '14px 18px',
     display: 'flex',
     alignItems: 'center',
@@ -1869,7 +1947,7 @@ const styles: Record<string, React.CSSProperties> = {
   aiInsightIcon: {
     width: 34,
     height: 34,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#FFFFFF',
     display: 'flex',
     alignItems: 'center',
@@ -1920,7 +1998,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   segBar: {
     height: 12,
-    borderRadius: 999,
+    borderRadius: 0,
     overflow: 'hidden',
     display: 'flex',
     gap: 2,
@@ -1933,11 +2011,11 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#3F3F46',
   },
   segItem: { display: 'inline-flex', alignItems: 'center', gap: 5 },
-  sqDot: { width: 8, height: 8, borderRadius: 2, display: 'inline-block' },
+  sqDot: { width: 8, height: 8, borderRadius: 0, display: 'inline-block' },
   waterPlusBtn: {
     width: 30,
     height: 30,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#EBF6E8',
     border: '1px solid #CFE3C6',
     display: 'flex',
@@ -1959,7 +2037,7 @@ const styles: Record<string, React.CSSProperties> = {
   editNoteBtn: {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '4px 12px',
     fontSize: 12,
     fontWeight: 600,
@@ -1967,7 +2045,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   noteBox: {
     background: '#FAF8F3',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '10px 12px',
     fontSize: 12.5,
     color: '#3F3F46',
@@ -1977,7 +2055,7 @@ const styles: Record<string, React.CSSProperties> = {
   modeRow: { display: 'flex', gap: 8, flexWrap: 'wrap' },
   modeBtn: {
     padding: '7px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     fontSize: 12.5,
     fontWeight: 600,
@@ -1986,7 +2064,7 @@ const styles: Record<string, React.CSSProperties> = {
   aiBox: {
     background: '#EEF6E8',
     border: '1px solid #CFE3C6',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: 14,
     display: 'flex',
     flexDirection: 'column',
@@ -1998,7 +2076,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 7,
     background: '#FFFFFF',
     border: '1px solid #CFE3C6',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '8px 14px',
     fontSize: 12.5,
     fontWeight: 600,
@@ -2012,7 +2090,7 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
     minWidth: 100,
     padding: '9px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     fontSize: 13.5,
@@ -2024,7 +2102,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1B3A29',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '10px 18px',
     fontSize: 13.5,
     fontWeight: 600,
@@ -2043,7 +2121,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 12,
     padding: '10px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
   },
@@ -2051,7 +2129,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#42793E',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '6px 14px',
     fontSize: 12,
     fontWeight: 600,
@@ -2070,7 +2148,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     color: 'var(--accent-red)',
     padding: '8px 12px',
-    borderRadius: 10,
+    borderRadius: 0,
     fontSize: 12.5,
   },
   manualNutrientGrid: {
@@ -2106,7 +2184,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   adjustPill: {
     border: '1px solid #CFE3C6',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '4px 10px',
     fontSize: 11.5,
     fontWeight: 600,
@@ -2116,7 +2194,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 10.5,
     fontWeight: 600,
     padding: '2px 7px',
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#EEF6E8',
     color: '#2E6A38',
     border: '1px solid #CFE3C6',

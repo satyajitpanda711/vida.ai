@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -18,6 +18,10 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import {
+  ONBOARDING_DRAFT_KEY,
+  type OnboardingDraft,
+} from '@/components/OnboardingFlow';
 
 const DIET_OPTIONS = [
   'High Protein',
@@ -54,6 +58,32 @@ export default function RegisterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [onboardingDraft, setOnboardingDraft] = useState<OnboardingDraft | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const raw = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as OnboardingDraft;
+        setOnboardingDraft(parsed);
+        if (parsed.age) setAge(parsed.age);
+        if (parsed.heightCm) setHeightCm(parsed.heightCm);
+        if (parsed.weightKg) setWeightKg(parsed.weightKg);
+        if (parsed.activityLevel) setActivityLevel(parsed.activityLevel);
+        if (parsed.livingSetup) setLivingSetup(parsed.livingSetup);
+        setFitnessGoal(
+          parsed.goal === 'eat_healthier' ? 'maintain' : parsed.goal
+        );
+        if (parsed.goal === 'eat_healthier') {
+          setDietaryPreferences(['Low Sugar']);
+        }
+      } catch {
+        // ignore invalid draft
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const recommendedTargets = useMemo(() => {
     const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161);
@@ -80,22 +110,7 @@ export default function RegisterPage() {
     );
   }
 
-  function handleNextStep(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (name.trim().length < 2) {
-      setError('Please enter your name (at least 2 characters).');
-      return;
-    }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-    setStep(2);
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitRegistration() {
     setError(null);
     setSubmitting(true);
 
@@ -124,15 +139,58 @@ export default function RegisterPage() {
       }),
     });
 
-    setSubmitting(false);
-
     if (!res.ok) {
+      setSubmitting(false);
       setError(res.error || 'Could not create account');
       return;
     }
 
+    if (onboardingDraft?.pendingMeal) {
+      await apiFetch('/api/logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          mealType: onboardingDraft.pendingMeal.mealType,
+          customName: onboardingDraft.pendingMeal.mealTitle,
+          portionLabel: onboardingDraft.pendingMeal.portionLabel,
+          source: 'ai_estimated',
+          nutrients: onboardingDraft.pendingMeal.nutrients,
+          notes: `Analyzed during onboarding: ${onboardingDraft.pendingMeal.assumptions}`,
+        }),
+      });
+    }
+
+    try {
+      sessionStorage.removeItem(ONBOARDING_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+
+    setSubmitting(false);
     await refreshUser();
-    router.push('/');
+    router.push(onboardingDraft?.pendingMeal ? '/tracker' : '/');
+  }
+
+  function handleNextStep(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (name.trim().length < 2) {
+      setError('Please enter your name (at least 2 characters).');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (onboardingDraft?.age && onboardingDraft?.heightCm && onboardingDraft?.weightKg) {
+      void submitRegistration();
+      return;
+    }
+    setStep(2);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitRegistration();
   }
 
   return (
@@ -148,18 +206,26 @@ export default function RegisterPage() {
             <div style={styles.logoBox}>
               <Leaf size={20} color="#58A52A" fill="#58A52A" />
             </div>
-            <span style={styles.brandName}>Vida AI</span>
+            <span style={styles.brandName}>Vida.ai</span>
           </Link>
           <span style={styles.stepPill}>Step {step} of 2</span>
         </div>
 
         <h1 style={styles.title}>
-          {step === 1 ? 'Create your account' : 'Your body & fitness goals'}
+          {onboardingDraft
+            ? 'Save your journal & first analysis'
+            : step === 1
+              ? 'Create your account'
+              : 'Your body & fitness goals'}
         </h1>
         <p style={styles.subtitle}>
-          {step === 1
-            ? 'Start understanding packaged food and hitting your nutrition goals.'
-            : 'We calculate your personalized daily calories & protein automatically.'}
+          {onboardingDraft
+            ? onboardingDraft.pendingMeal
+              ? `Create your account to save "${onboardingDraft.pendingMeal.mealTitle}" and your personalized targets.`
+              : 'Create your account to save your personalized nutrition targets.'
+            : step === 1
+              ? 'Start understanding packaged food and hitting your nutrition goals.'
+              : 'We calculate your personalized daily calories & protein automatically.'}
         </p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
@@ -217,9 +283,16 @@ export default function RegisterPage() {
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               type="submit"
+              disabled={submitting}
               style={styles.submitBtn}
             >
-              <span>Continue to Fitness Profile</span>
+              <span>
+                {submitting
+                  ? 'Saving your journal...'
+                  : onboardingDraft
+                    ? 'Create Account & Save'
+                    : 'Continue to Fitness Profile'}
+              </span>
               <ArrowRight size={16} />
             </motion.button>
           </form>
@@ -433,7 +506,7 @@ const styles: Record<string, React.CSSProperties> = {
     maxWidth: 490,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 26,
+    borderRadius: 0,
     padding: 30,
     boxShadow: '0 24px 60px -20px rgba(24, 24, 27, 0.1)',
   },
@@ -451,7 +524,7 @@ const styles: Record<string, React.CSSProperties> = {
   logoBox: {
     width: 34,
     height: 34,
-    borderRadius: 12,
+    borderRadius: 0,
     background: 'var(--accent-green-soft)',
     display: 'flex',
     alignItems: 'center',
@@ -468,7 +541,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#EEF6E8',
     color: '#1E462B',
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   title: {
     margin: 0,
@@ -486,7 +559,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     color: 'var(--accent-red)',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 500,
     marginBottom: 14,
@@ -515,7 +588,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '10px 12px',
   },
   input: {
@@ -528,7 +601,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   selectBox: {
     padding: '10px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     background: '#FAF8F3',
     fontSize: 13,
@@ -538,7 +611,7 @@ const styles: Record<string, React.CSSProperties> = {
   targetPreview: {
     background: 'linear-gradient(135deg, #EEF6E8 0%, #DCECD5 100%)',
     border: '1px solid #CFE3C6',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 14px',
   },
   previewHead: {
@@ -567,7 +640,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 4,
     padding: '6px 11px',
-    borderRadius: 999,
+    borderRadius: 0,
     border: '1px solid var(--border-warm)',
     fontSize: 12,
     cursor: 'pointer',
@@ -580,7 +653,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FAF8F3',
     color: '#18181B',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 16px',
     fontSize: 13.5,
     fontWeight: 600,
@@ -595,7 +668,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1E462B',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 18px',
     fontSize: 14,
     fontWeight: 600,

@@ -3,6 +3,8 @@ import { connectDB } from '@/lib/mongodb';
 import { Product } from '@/models/Product';
 import { fetchProductFromOFF } from '@/lib/openfoodfacts';
 import { fetchProductFromIFCT, isIFCTBarcode } from '@/lib/ifct';
+import { requireAuthUser } from '@/lib/auth';
+import { SubmitManualProductSchema } from '@/lib/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
 
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -49,6 +51,60 @@ export async function GET(
     }
 
     return jsonOk({ product });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ barcode: string }> }
+) {
+  try {
+    await requireAuthUser(req);
+    const { barcode } = await context.params;
+    const cleanBarcode = barcode.trim();
+    if (!cleanBarcode) {
+      return jsonError('Barcode is required', 400);
+    }
+
+    const body = await req.json();
+    const parsed = SubmitManualProductSchema.parse(body);
+
+    await connectDB();
+
+    const per100g = {
+      calories: parsed.nutrients.calories ?? null,
+      protein: parsed.nutrients.protein ?? null,
+      carbs: parsed.nutrients.carbs ?? null,
+      sugar: parsed.nutrients.sugar ?? null,
+      fat: parsed.nutrients.fat ?? null,
+      saturatedFat: parsed.nutrients.saturatedFat ?? null,
+      fiber: parsed.nutrients.fiber ?? null,
+      sodiumMg: parsed.nutrients.sodiumMg ?? null,
+    };
+
+    const product = await Product.findOneAndUpdate(
+      { barcode: cleanBarcode },
+      {
+        $set: {
+          barcode: cleanBarcode,
+          name: parsed.name,
+          brand: parsed.brand ?? '',
+          servingSize: parsed.servingSize ?? '100 g',
+          ingredientsText: parsed.ingredientsText ?? '',
+          nutrients: {
+            per100g,
+            perServing: per100g,
+          },
+          source: 'manual',
+          fetchedAt: new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    return jsonOk({ product }, 201);
   } catch (error) {
     return handleApiError(error);
   }

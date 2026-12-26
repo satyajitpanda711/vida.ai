@@ -3,6 +3,7 @@ import {
   AIAnalysisSchema,
   AlternativesRankingSchema,
   AssistantReplySchema,
+  FoodAnalysisSchema,
   IngredientInsightSchema,
   MealEstimateSchema,
   MealPlanSchema,
@@ -12,6 +13,7 @@ import {
   type AIAnalysis,
   type AlternativesRanking,
   type AssistantReply,
+  type FoodAnalysis,
   type IngredientInsight,
   type MealEstimate,
   type MealPlan,
@@ -290,9 +292,13 @@ export async function explainIngredientWithGroq(input: {
   ingredient: string;
   productName?: string;
   ingredientsText?: string;
+  ragContext?: string;
 }): Promise<IngredientInsight> {
   const systemPrompt = `You are VIDA AI, a food scientist and clinical nutritionist.
 Explain the requested food ingredient in clear, objective, plain English.
+If retrieved scientific context is provided in \`ragContext\`, ground your explanation in it.
+Never invent citations, study names, or unsupported medical claims. Never infer allergen safety from incomplete ingredient lists.
+If \`ragContext\` is empty or does not directly cover this ingredient, state clearly in \`scientificEvidence\` that no specific guideline excerpt was retrieved and set \`evidenceConfidence\` to "limited".
 Return ONLY a valid JSON object matching:
 {
   "ingredient": string,
@@ -302,7 +308,10 @@ Return ONLY a valid JSON object matching:
   "whatItDoesInFood": string (10-400 chars),
   "bodyEffects": string (10-500 chars: digestion, blood sugar, cardiovascular or metabolic effects),
   "whoShouldAvoid": string (up to 300 chars: allergies, intolerances, or health conditions),
-  "dailyGuidance": string (10-350 chars: practical takeaway)
+  "dailyGuidance": string (10-350 chars: practical takeaway),
+  "scientificEvidence": string (up to 600 chars summarizing retrieved guideline evidence or noting limited direct evidence),
+  "benefitsAndLimitations": string (up to 500 chars balancing benefits vs limitations),
+  "evidenceConfidence": "high" | "moderate" | "limited"
 }`;
 
   return runStructuredJsonPrompt(
@@ -342,6 +351,66 @@ Return ONLY a valid JSON object matching:
     systemPrompt,
     JSON.stringify(input),
     MealEstimateSchema
+  );
+}
+
+/**
+ * Reusable AI Food & Ingredient Analyzer for both first-time onboarding and returning users.
+ */
+export async function analyzeFoodWithGroq(input: {
+  description: string;
+  goal?: 'lose' | 'gain' | 'eat_healthier' | 'maintain';
+  ocrText?: string;
+  ragContext?: string;
+}): Promise<FoodAnalysis> {
+  const systemPrompt = `You are VIDA AI, a practical, supportive nutritionist specializing in Indian everyday meals, packaged foods, and fitness nutrition.
+Analyze the user's food or meal description (and optional OCR label text).
+If \`ragContext\` is provided, use that scientific knowledge to ground your ingredient explanations and practical improvements.
+Never invent citations or unsupported medical claims, and never infer allergen safety from incomplete ingredient data.
+Provide concrete, data-backed estimates and explain key ingredients in plain, manageable language — focus on what each ingredient actually is and how it affects energy, satiety, blood sugar, or digestion, rather than generic filler.
+Keep tone supportive and non-judgmental. Never shame the user.
+Return ONLY a valid JSON object matching:
+{
+  "mealTitle": string (concise meal/product title),
+  "portionLabel": string (e.g. "2 rotis + 1 bowl dal", "1 pack (50g)"),
+  "confidence": "high" | "medium" | "low",
+  "assumptions": string (5-400 chars explaining portion, oil/ghee, or label assumptions),
+  "identifiedItems": [
+    {
+      "name": string,
+      "servingSize": string,
+      "calories": number (>= 0),
+      "protein": number (g >= 0),
+      "carbs": number (g >= 0),
+      "fat": number (g >= 0)
+    }
+  ] (1-10 items),
+  "nutrients": {
+    "calories": number (>= 0),
+    "protein": number (g >= 0),
+    "carbs": number (g >= 0),
+    "sugar": number (g >= 0),
+    "fat": number (g >= 0),
+    "fiber": number (g >= 0),
+    "sodiumMg": number (mg >= 0)
+  },
+  "ingredients": [
+    {
+      "name": string (key ingredient or component, e.g. "Toor Dal", "Refined Wheat Flour", "Palm Oil", "Ghee"),
+      "role": string (short role, e.g. "Plant protein & fiber", "Fast-digesting carb", "Cooking fat"),
+      "whatItDoes": string (1-2 clear sentences on what it actually does in the body),
+      "impact": "positive" | "neutral" | "caution"
+    }
+  ] (1-8 key ingredients),
+  "improvements": [
+    string (1-4 practical, supportive swaps or additions tailored to user goal if provided)
+  ]
+}`;
+
+  return runStructuredJsonPrompt(
+    systemPrompt,
+    JSON.stringify(input),
+    FoodAnalysisSchema
   );
 }
 

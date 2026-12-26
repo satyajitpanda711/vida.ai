@@ -2,27 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import {
-  ArrowRight,
-  BarChart3,
-  ChevronRight,
-  Clock,
-  Coffee,
-  Cookie,
-  Droplet,
-  Droplets,
-  Flame,
-  Leaf,
-  Moon,
-  Plus,
-  ScanBarcode,
-  Sparkles,
-  Sprout,
-  Sun,
-  Target,
-  Utensils,
-} from 'lucide-react';
+import { ArrowUpRight, Droplets, Flame, Plus, ScanBarcode, Sparkles } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
 import { LandingView } from '@/components/LandingView';
@@ -30,6 +10,9 @@ import { LandingView } from '@/components/LandingView';
 interface LogItem {
   _id: string;
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  customName?: string | null;
+  productName?: string | null;
+  portionLabel?: string | null;
   nutrientSnapshot: {
     calories: number | null;
     protein: number | null;
@@ -55,31 +38,16 @@ interface CalorieReportResponse {
 
 const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.06 },
-  },
-};
-
-const cardVariants = {
-  hidden: { opacity: 0, y: 14 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { type: 'spring' as const, stiffness: 320, damping: 26 },
-  },
-};
-
 export default function DashboardPage() {
   const { user, loading, apiFetch } = useAuth();
+  const [greeting, setGreeting] = useState('Welcome back');
   const [todayTotals, setTodayTotals] = useState({
     calories: 0,
     protein: 0,
     carbs: 0,
     fat: 0,
   });
+  const [recentLogs, setRecentLogs] = useState<LogItem[]>([]);
   const [mealCalories, setMealCalories] = useState({
     breakfast: 0,
     lunch: 0,
@@ -106,6 +74,16 @@ export default function DashboardPage() {
   } | null>(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      const hour = new Date().getHours();
+      setGreeting(
+        hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
 
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -118,6 +96,7 @@ export default function DashboardPage() {
           carbs: Math.round(res.data.totals.carbs),
           fat: Math.round(res.data.totals.fat),
         });
+        setRecentLogs(res.data.logs.slice(0, 4));
 
         const perMeal = { breakfast: 0, lunch: 0, dinner: 0, snack: 0 };
         for (const item of res.data.logs) {
@@ -152,6 +131,7 @@ export default function DashboardPage() {
         );
       }
     });
+
     void apiFetch<{ streakDays: number; proteinNudge: string | null }>(
       '/api/stats/streak'
     ).then((res) => {
@@ -222,268 +202,205 @@ export default function DashboardPage() {
     }
   }
 
-  const calorieGoal = user?.dailyCalorieGoal ?? 2000;
-  const macroGoals = user?.macroGoals ?? { protein: 120, carbs: 225, fat: 65 };
-
-  const progressRatio = Math.min(todayTotals.calories / Math.max(calorieGoal, 1), 1);
-  const ringRadius = 52;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const maxBarCalories = Math.max(...weeklyBars.map((b) => b.calories), calorieGoal, 1500);
-  const hasWeeklyData = weeklyBars.some((b) => b.calories > 0);
-
   if (!loading && !user) {
     return <LandingView />;
   }
 
+  const firstName = user?.name?.split(' ')[0] ?? 'there';
+  const calorieGoal = user?.dailyCalorieGoal ?? 2000;
+  const macroGoals = user?.macroGoals ?? { protein: 120, carbs: 225, fat: 65 };
+  const maxBarCalories = Math.max(...weeklyBars.map((b) => b.calories), calorieGoal, 1500);
+  const hasWeeklyData = weeklyBars.some((b) => b.calories > 0);
+  const progressPct = Math.min(
+    Math.round((todayTotals.calories / Math.max(calorieGoal, 1)) * 100),
+    100
+  );
+
   return (
-    <AppShell>
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        style={styles.pageGrid}
-      >
-        {/* Top Row: Hero Scan Card + Today's Nutrition */}
-        <div style={styles.topRow}>
-          <motion.section variants={cardVariants} style={styles.heroCard}>
-            <div style={styles.heroContent}>
-              <div style={styles.heroBadge}>
-                <Sparkles size={12} color="#1B3A29" />
-                <span>AI Food Scanner</span>
-              </div>
-              <h2 style={styles.heroTitle}>Scan a food product</h2>
-              <p style={styles.heroDesc}>
-                Get nutrition facts, AI insights and healthier alternatives in seconds.
-              </p>
-              <Link href="/scan">
-                <motion.span
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  style={styles.heroBtn}
-                >
-                  <ScanBarcode size={16} />
-                  <span>Scan Product</span>
-                </motion.span>
+    <AppShell
+      title={`${greeting}, ${firstName}`}
+      subtitle="Your daily food intelligence overview — understand what you eat and stay balanced."
+    >
+      <div style={styles.dashboardStack}>
+        {/* 1. Prominent Analyze Your Food Banner (Olive-Green Editorial Feature) */}
+        <section style={styles.analyzeBanner}>
+          <div style={styles.analyzeLeft}>
+            <div style={styles.eyebrowLight}>CORE INTELLIGENCE</div>
+            <h2 style={styles.analyzeTitle}>Analyze Your Food</h2>
+            <p style={styles.analyzeDesc}>
+              Upload a meal photo, scan a packaged barcode, or describe what&apos;s on your plate for real ingredient explanations and macro estimates.
+            </p>
+            <div style={styles.analyzeActions}>
+              <Link href="/scan" style={styles.blackBtn}>
+                <ScanBarcode size={16} />
+                <span>Analyze Food</span>
+                <ArrowUpRight size={15} />
+              </Link>
+              <Link href="/tracker" style={styles.whiteOutlineBtn}>
+                <Plus size={15} />
+                <span>Open Journal</span>
+              </Link>
+            </div>
+          </div>
+
+          <div style={styles.analyzeImgWrap}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/hero_indian_meal.jpg"
+              alt="Indian meal bowl with basmati rice, spiced protein, and fresh vegetables"
+              style={styles.analyzeImg}
+            />
+          </div>
+        </section>
+
+        {/* 2. Daily Nutrition Progress & Macro Breakdown */}
+        <section style={styles.nutritionGrid}>
+          <div style={styles.cardWhite}>
+            <div style={styles.cardHeader}>
+              <div style={styles.eyebrow}>DAILY NUTRITION PROGRESS</div>
+              <Link href="/tracker" style={styles.inlineLink}>
+                <span>Journal</span>
+                <ArrowUpRight size={13} />
               </Link>
             </div>
 
-            {/* Overhanging botanical leaves top-right */}
-            <svg
-              className="vida-desktop-only"
-              style={styles.heroLeaves}
-              width="120"
-              height="90"
-              viewBox="0 0 120 90"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M120 0C92 14 70 36 60 66C78 46 98 28 120 18V0Z"
-                fill="#7FB466"
-                fillOpacity="0.32"
-              />
-              <path
-                d="M95 0C78 18 66 40 66 64C76 42 88 22 108 6L95 0Z"
-                fill="#58934A"
-                fillOpacity="0.28"
-              />
-              <path
-                d="M120 26C98 36 82 54 78 78C92 60 106 46 120 40V26Z"
-                fill="#96C77E"
-                fillOpacity="0.35"
-              />
-            </svg>
-
-            {/* Decorative Packaged Food + Leaf + Apple SVG */}
-            <div className="vida-desktop-only" style={styles.heroArt} aria-hidden="true">
-              <svg width="165" height="136" viewBox="0 0 170 140" fill="none">
-                <ellipse cx="95" cy="122" rx="64" ry="10" fill="#D4DFCE" />
-                <rect x="24" y="54" width="38" height="62" rx="9" fill="#6F4128" />
-                <rect x="28" y="42" width="30" height="14" rx="4" fill="#18181B" />
-                <rect x="28" y="70" width="30" height="26" rx="4" fill="#FFFDF8" />
-                <rect x="70" y="30" width="60" height="86" rx="13" fill="#F29938" />
-                <rect x="76" y="18" width="48" height="14" rx="5" fill="#DFC39D" />
-                <rect x="80" y="54" width="40" height="38" rx="8" fill="#FFFDF8" />
-                <path
-                  d="M100 62C107 62 112 68 112 75C112 82 105 86 99 86C94 86 90 82 90 76C90 68 95 62 100 62Z"
-                  fill="#66B032"
-                />
-                <circle cx="132" cy="96" r="22" fill="#77C344" />
-                <path
-                  d="M132 74C135 67 141 65 144 66"
-                  stroke="#5C3A21"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                />
-              </svg>
+            <div style={styles.calorieRow}>
+              <span className="font-mono-tabular" style={styles.bigCalorie}>
+                {todayTotals.calories.toLocaleString()}
+              </span>
+              <span className="font-mono-tabular" style={styles.calorieTarget}>
+                / {calorieGoal.toLocaleString()} kcal ({progressPct}%)
+              </span>
             </div>
-          </motion.section>
 
-          <motion.section variants={cardVariants} className="vida-card" style={styles.nutritionCard}>
-            <div style={styles.cardHeaderRow}>
-              <h2 style={styles.cardTitle}>Today&apos;s Nutrition</h2>
-              <Link href="/tracker" style={styles.viewDetailsLink}>
-                <span>View Details</span>
-                <ArrowRight size={13} />
+            <div style={styles.progressTrack}>
+              <div style={{ ...styles.progressFill, width: `${progressPct}%` }} />
+            </div>
+
+            <div style={styles.macroGrid}>
+              <MacroStat label="Protein" current={todayTotals.protein} target={macroGoals.protein} />
+              <MacroStat label="Carbs" current={todayTotals.carbs} target={macroGoals.carbs} />
+              <MacroStat label="Fat" current={todayTotals.fat} target={macroGoals.fat} />
+            </div>
+          </div>
+
+          {/* Hydration, Streak & Personalized Insight */}
+          <div style={styles.cardBlack}>
+            <div style={styles.eyebrowLight}>DAILY RHYTHM &amp; INSIGHTS</div>
+            <div style={styles.rhythmStats}>
+              <div style={styles.rhythmRow}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Flame size={15} color="#B7BD45" /> Logging streak
+                </span>
+                <strong className="font-mono-tabular">{streakDays} days</strong>
+              </div>
+              <div style={styles.rhythmRow}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Droplets size={15} color="#B7BD45" /> Water intake
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="font-mono-tabular">
+                    {waterMl} / {waterGoalMl} ml
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void quickAddWater()}
+                    style={styles.waterBtn}
+                  >
+                    +250ml
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {proteinNudge && (
+              <div style={styles.nudgeBox}>
+                <Sparkles size={14} color="#B7BD45" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{proteinNudge}</span>
+              </div>
+            )}
+
+            <Link href="/reports" style={styles.whiteBtn}>
+              <span>View Weekly Insights</span>
+              <ArrowUpRight size={15} />
+            </Link>
+          </div>
+        </section>
+
+        {/* 3. Recent Meals & Weekly Progress */}
+        <section style={styles.twoColGrid}>
+          {/* Recent Meals & Today's Slots */}
+          <div style={styles.cardWhite}>
+            <div style={styles.cardHeader}>
+              <div style={styles.eyebrow}>RECENT MEALS &amp; TODAY&apos;S SLOTS</div>
+              <Link href="/tracker" style={styles.inlineLink}>
+                <span>Manage</span>
+                <ArrowUpRight size={13} />
               </Link>
             </div>
 
-            <div style={styles.nutritionBody}>
-              {/* Animated Green SVG Ring */}
-              <div style={styles.ringWrap}>
-                <svg width="128" height="128" viewBox="0 0 128 128">
-                  <circle
-                    cx="64"
-                    cy="64"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="#EBF2E6"
-                    strokeWidth="11"
-                  />
-                  <motion.circle
-                    cx="64"
-                    cy="64"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="#74B743"
-                    strokeWidth="11"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    initial={{ strokeDashoffset: ringCircumference }}
-                    animate={{
-                      strokeDashoffset: ringCircumference * (1 - progressRatio),
-                    }}
-                    transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                    transform="rotate(-90 64 64)"
-                  />
-                </svg>
-                <div style={styles.ringCenter}>
-                  <span style={styles.ringValue}>
-                    {todayTotals.calories.toLocaleString()}
-                  </span>
-                  <span style={styles.ringSub}>
-                    of {calorieGoal.toLocaleString()} kcal
-                  </span>
-                </div>
-              </div>
-
-              {/* Macros List */}
-              <div style={styles.macroList}>
-                <div style={styles.macroRow}>
-                  <div style={styles.macroLabel}>
-                    <Flame size={15} color="#F97316" fill="#FDBA74" />
-                    <span>Protein</span>
-                  </div>
-                  <span style={styles.macroVal}>
-                    <strong>{todayTotals.protein}</strong> / {macroGoals.protein} g
-                  </span>
-                </div>
-                <div style={styles.macroRow}>
-                  <div style={styles.macroLabel}>
-                    <Leaf size={15} color="#58A52A" fill="#86EFAC" />
-                    <span>Carbs</span>
-                  </div>
-                  <span style={styles.macroVal}>
-                    <strong>{todayTotals.carbs}</strong> / {macroGoals.carbs} g
-                  </span>
-                </div>
-                <div style={styles.macroRow}>
-                  <div style={styles.macroLabel}>
-                    <Droplet size={15} color="#D97706" fill="#FCD34D" />
-                    <span>Fat</span>
-                  </div>
-                  <span style={styles.macroVal}>
-                    <strong>{todayTotals.fat}</strong> / {macroGoals.fat} g
-                  </span>
-                </div>
-              </div>
+            <div style={styles.slotStrip}>
+              <SlotBox label="Breakfast" kcal={mealCalories.breakfast} />
+              <SlotBox label="Lunch" kcal={mealCalories.lunch} />
+              <SlotBox label="Dinner" kcal={mealCalories.dinner} />
+              <SlotBox label="Snack" kcal={mealCalories.snack} />
             </div>
-          </motion.section>
-        </div>
 
-        {/* Middle Row: Quick Actions + This Week + Today's Meals */}
-        <div style={styles.bottomRow}>
-          {/* Quick Actions */}
-          <motion.section variants={cardVariants} className="vida-card" style={styles.card}>
-            <h2 style={styles.cardTitle}>Quick Actions</h2>
-            <div style={styles.quickGrid}>
-              <QuickTile
-                href="/tracker"
-                label="Log Food"
-                bg="#FCEAE8"
-                icon={<ScanBarcode size={18} color="#E15241" />}
-              />
-              <QuickTile
-                href="/reports"
-                label="Reports"
-                bg="#EFEFFD"
-                icon={<BarChart3 size={18} color="#5B5CE6" />}
-              />
-              <QuickTile
-                href="/profile"
-                label="Goals"
-                bg="#EBF6E8"
-                icon={<Target size={18} color="#3B8C3A" />}
-              />
-              <QuickTile
-                href="/tracker"
-                label="History"
-                bg="#FDF1E3"
-                icon={<Clock size={18} color="#C97321" />}
-              />
-            </div>
-          </motion.section>
+            {recentLogs.length === 0 ? (
+              <div style={styles.emptyBox}>
+                No meals logged today yet. Analyze a meal or add an entry from your Journal.
+              </div>
+            ) : (
+              <div style={styles.recentList}>
+                {recentLogs.map((log) => (
+                  <div key={log._id} style={styles.recentRow}>
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 500, color: '#111111' }}>
+                        {log.customName || log.productName || 'Logged meal'}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#6E6E6B', textTransform: 'capitalize' }}>
+                        {log.mealType}
+                        {log.portionLabel ? ` · ${log.portionLabel}` : ''}
+                      </div>
+                    </div>
+                    <span className="font-mono-tabular" style={{ fontSize: 13, color: '#111111' }}>
+                      {Math.round(log.nutrientSnapshot.calories ?? 0)} kcal
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-          {/* This Week Chart */}
-          <motion.section variants={cardVariants} className="vida-card" style={styles.card}>
-            <div style={styles.cardHeaderRow}>
-              <h2 style={styles.cardTitle}>This Week</h2>
-              <span style={styles.avgBadge}>
-                Avg: {weeklyAvg.toLocaleString()} kcal
+          {/* Weekly Pattern & Ingredient Intelligence Preview */}
+          <div style={styles.cardWhite}>
+            <div style={styles.cardHeader}>
+              <div style={styles.eyebrow}>THIS WEEK&apos;S PATTERN</div>
+              <span className="font-mono-tabular" style={{ fontSize: 12, color: '#6E6E6B' }}>
+                Avg {weeklyAvg.toLocaleString()} kcal
               </span>
             </div>
 
             {!hasWeeklyData ? (
-              <div style={styles.emptyWeekWrap}>
-                <div style={styles.emptyWeekCenter}>
-                  <Sprout size={26} color="#74B743" />
-                  <div style={styles.emptyWeekTitle}>No data yet</div>
-                  <div style={styles.emptyWeekSub}>
-                    Start logging your meals to see your weekly progress.
-                  </div>
-                </div>
-                <div style={styles.emptyBarsRow}>
-                  {WEEK_DAYS.map((day) => (
-                    <div key={day} style={styles.emptyBarCol}>
-                      <div style={styles.emptyBarStub} />
-                      <span style={styles.barLabel}>{day}</span>
-                    </div>
-                  ))}
-                </div>
+              <div style={styles.emptyBox}>
+                Log meals across the week to see your 7-day calorie pattern here.
               </div>
             ) : (
               <div style={styles.chartArea}>
-                {weeklyBars.map((bar, idx) => {
+                {weeklyBars.map((bar) => {
                   const heightPct = Math.max(
                     Math.round((bar.calories / maxBarCalories) * 100),
-                    bar.calories > 0 ? 14 : 8
+                    bar.calories > 0 ? 12 : 6
                   );
                   return (
                     <div key={bar.label} style={styles.barCol}>
                       <div style={styles.barTrack}>
-                        <motion.div
-                          initial={{ height: 0 }}
-                          animate={{ height: `${heightPct}%` }}
-                          transition={{
-                            delay: 0.05 * idx,
-                            type: 'spring',
-                            stiffness: 260,
-                            damping: 24,
-                          }}
+                        <div
                           title={`${bar.label}: ${bar.calories} kcal`}
                           style={{
                             ...styles.barFill,
-                            opacity: bar.calories > 0 ? 1 : 0.25,
+                            height: `${heightPct}%`,
+                            background: bar.calories > 0 ? '#66752A' : '#E8E8E5',
                           }}
                         />
                       </div>
@@ -493,627 +410,374 @@ export default function DashboardPage() {
                 })}
               </div>
             )}
-          </motion.section>
 
-          {/* Today's Meals */}
-          <motion.section variants={cardVariants} className="vida-card" style={styles.card}>
-            <div style={styles.cardHeaderRow}>
-              <h2 style={styles.cardTitle}>Today&apos;s Meals</h2>
-              <Link href="/tracker" style={styles.plusCircle} aria-label="Add meal">
-                <Plus size={15} color="#FFFFFF" />
+            {/* Ingredient Intelligence Preview */}
+            <div style={styles.intelPreview}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/bowl_chicken_rice.jpg"
+                alt="Ingredient intelligence preview"
+                style={styles.intelThumb}
+              />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111111' }}>
+                  Ingredient Intelligence
+                </div>
+                <div style={{ fontSize: 12, color: '#6E6E6B', marginTop: 2 }}>
+                  Inspect how ingredients affect satiety, blood sugar, and daily goals.
+                </div>
+              </div>
+              <Link href="/scan" style={styles.inlineLink}>
+                <span>Inspect</span>
+                <ArrowUpRight size={13} />
               </Link>
             </div>
 
-            <div style={styles.mealList}>
-              <MealRow
-                icon={<Sun size={15} color="#F59E0B" />}
-                label="Breakfast"
-                kcal={mealCalories.breakfast}
-              />
-              <MealRow
-                icon={<Utensils size={15} color="#58A52A" />}
-                label="Lunch"
-                kcal={mealCalories.lunch}
-              />
-              <MealRow
-                icon={<Moon size={15} color="#6366F1" />}
-                label="Dinner"
-                kcal={mealCalories.dinner}
-              />
-              <MealRow
-                icon={<Cookie size={15} color="#D97706" />}
-                label="Snack"
-                kcal={mealCalories.snack}
-              />
-            </div>
-          </motion.section>
-        </div>
-
-        {/* Streak, Hydration & Protein Nudge Bar */}
-        {user && (
-          <motion.div variants={cardVariants} style={styles.pulseRow}>
-            <div style={styles.pulsePill}>
-              <Flame size={15} color="#EA580C" />
-              <span>
-                <strong>{streakDays}-day</strong> logging streak
-              </span>
-            </div>
-            <div style={styles.pulsePill}>
-              <Droplets size={15} color="#0284C7" />
-              <span>
-                Water: <strong>{waterMl}</strong> / {waterGoalMl} ml
-              </span>
-              <button
-                type="button"
-                onClick={() => void quickAddWater()}
-                style={styles.pulseAddBtn}
-              >
-                +250ml
-              </button>
-            </div>
-            {proteinNudge && (
-              <div style={{ ...styles.pulsePill, flex: 1, minWidth: 240 }}>
-                <Sparkles size={14} color="#2E6A38" />
-                <span style={{ fontSize: 12.5 }}>{proteinNudge}</span>
-              </div>
-            )}
             {plannedDay && (
-              <Link href="/planner" style={styles.pulsePill}>
-                <Target size={14} color="#2E6A38" />
-                <span>
-                  Planned: <strong>{plannedDay.calories} kcal</strong> ({plannedDay.protein}g P) ·
-                  Actual: <strong>{todayTotals.calories} kcal</strong> ({todayTotals.protein}g P)
-                </span>
-              </Link>
+              <div style={styles.metaNote}>
+                <strong>Planned vs. Actual:</strong> Planned{' '}
+                <span className="font-mono-tabular">{plannedDay.calories} kcal</span> (
+                {plannedDay.protein}g P) · Actual{' '}
+                <span className="font-mono-tabular">{todayTotals.calories} kcal</span> (
+                {todayTotals.protein}g P)
+              </div>
             )}
-          </motion.div>
-        )}
 
-        {/* Today's Mess Card for Hostel Mess Users */}
-        {user && todayMess && (
-          <motion.section variants={cardVariants} className="vida-card" style={styles.card}>
-            <div style={styles.cardHeaderRow}>
-              <h2 style={styles.cardTitle}>
-                Today&apos;s Mess · {todayMess.dayName} ({todayMess.templateName})
-              </h2>
-              <Link href="/planner" style={styles.viewDetailsLink}>
-                <span>Optimize Mess Plan</span>
-                <ArrowRight size={13} />
-              </Link>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 13 }}>
-              <div>
-                <strong>Lunch:</strong> {todayMess.lunch.join(', ') || '—'}
+            {todayMess && (
+              <div style={styles.metaNote}>
+                <strong>Today&apos;s Mess ({todayMess.dayName}):</strong> Lunch:{' '}
+                {todayMess.lunch.join(', ') || '—'} · Dinner:{' '}
+                {todayMess.dinner.join(', ') || '—'}
               </div>
-              <div>
-                <strong>Dinner:</strong> {todayMess.dinner.join(', ') || '—'}
-              </div>
-            </div>
-          </motion.section>
-        )}
-
-        {/* Bottom Banner: Your Health Journey */}
-        <motion.section variants={cardVariants} style={styles.journeyBanner}>
-          <svg
-            style={styles.journeyMountains}
-            viewBox="0 0 1200 120"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0,120 L0,85 Q180,45 360,78 T720,62 T1080,42 L1200,55 L1200,120 Z"
-              fill="rgba(255,255,255,0.06)"
-            />
-            <path
-              d="M250,120 Q460,55 690,82 T1200,36 L1200,120 Z"
-              fill="rgba(255,255,255,0.08)"
-            />
-          </svg>
-
-          <div style={styles.journeyLeft}>
-            <h3 style={styles.journeyTitle}>Your Health Journey</h3>
-            <p style={styles.journeySub}>
-              Small, consistent choices make a big difference.
-            </p>
+            )}
           </div>
-
-          <Link href="/reports">
-            <motion.span
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              style={styles.journeyBtn}
-            >
-              <BarChart3 size={15} />
-              <span>View Insights</span>
-              <ArrowRight size={14} />
-            </motion.span>
-          </Link>
-        </motion.section>
-
-        {!user && (
-          <motion.div variants={cardVariants} style={styles.guestBanner}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Coffee size={17} color="#1B3A29" />
-              <span style={{ fontSize: 13 }}>
-                Sign in to save food logs, run AI product analysis, and view personalized calorie reports.
-              </span>
-            </div>
-            <Link href="/login" style={styles.guestBtn}>
-              Sign In / Register
-            </Link>
-          </motion.div>
-        )}
-      </motion.div>
+        </section>
+      </div>
     </AppShell>
   );
 }
 
-function QuickTile({
-  href,
+function MacroStat({
   label,
-  bg,
-  icon,
+  current,
+  target,
 }: {
-  href: string;
   label: string;
-  bg: string;
-  icon: React.ReactNode;
+  current: number;
+  target: number;
 }) {
   return (
-    <Link href={href}>
-      <motion.div
-        whileHover={{ y: -2, scale: 1.02 }}
-        whileTap={{ scale: 0.97 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-        style={{ ...styles.quickTile, background: bg }}
-      >
-        <div style={styles.quickIconBox}>{icon}</div>
-        <div style={styles.quickBottom}>
-          <span style={styles.quickLabel}>{label}</span>
-          <ChevronRight size={13} color="#71717A" />
-        </div>
-      </motion.div>
-    </Link>
+    <div style={styles.macroCell}>
+      <div style={{ fontSize: 11.5, color: '#6E6E6B', fontWeight: 500 }}>{label}</div>
+      <div className="font-mono-tabular" style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>
+        {current}
+        <span style={{ fontSize: 12, fontWeight: 400, color: '#6E6E6B' }}> / {target} g</span>
+      </div>
+    </div>
   );
 }
 
-function MealRow({
-  icon,
-  label,
-  kcal,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  kcal: number;
-}) {
+function SlotBox({ label, kcal }: { label: string; kcal: number }) {
   return (
-    <Link href="/tracker" style={styles.mealRow}>
-      <div style={styles.mealLeft}>
-        {icon}
-        <span style={styles.mealName}>{label}</span>
+    <div style={styles.slotBox}>
+      <div style={{ fontSize: 11, color: '#6E6E6B' }}>{label}</div>
+      <div className="font-mono-tabular" style={{ fontSize: 13.5, fontWeight: 600, marginTop: 2 }}>
+        {kcal} kcal
       </div>
-      <div style={styles.mealRight}>
-        <span style={styles.mealKcal}>{kcal} kcal</span>
-        <ChevronRight size={14} color="#9CA3AF" />
-      </div>
-    </Link>
+    </div>
   );
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  pageGrid: {
+  dashboardStack: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 18,
+    gap: 24,
   },
-  topRow: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))',
-    gap: 18,
-  },
-  heroCard: {
-    position: 'relative',
-    overflow: 'hidden',
-    background: 'linear-gradient(135deg, #EEF6E8 0%, #D9ECD1 100%)',
-    border: '1px solid #CFE3C6',
-    borderRadius: 22,
-    padding: '22px 24px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 14,
-    boxShadow: '0 12px 32px -18px rgba(46, 106, 56, 0.25)',
-  },
-  heroLeaves: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    pointerEvents: 'none',
-  },
-  heroContent: {
-    maxWidth: 270,
-  },
-  heroBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    background: 'rgba(255, 255, 255, 0.78)',
-    border: '1px solid #CFE3C6',
-    borderRadius: 999,
-    padding: '4px 10px',
-    fontSize: 11,
-    fontWeight: 600,
-    color: '#1B3A29',
-    marginBottom: 10,
-  },
-  heroTitle: {
-    margin: 0,
-    fontSize: 21,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-    color: '#18181B',
-  },
-  heroDesc: {
-    margin: '6px 0 16px',
-    fontSize: 13,
-    color: '#4B5563',
-    lineHeight: 1.45,
-  },
-  heroBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 8,
-    background: '#1B3A29',
+  analyzeBanner: {
+    background: '#66752A',
     color: '#FFFFFF',
-    padding: '10px 18px',
-    borderRadius: 999,
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
+    border: '1px solid #283D16',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+    alignItems: 'stretch',
   },
-  heroArt: {
-    flexShrink: 0,
-  },
-  nutritionCard: {
-    padding: '20px 22px',
-  },
-  cardHeaderRow: {
+  analyzeLeft: {
+    padding: 28,
     display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+    flexDirection: 'column',
+    justifyContent: 'center',
+    gap: 12,
   },
-  cardTitle: {
+  analyzeTitle: {
     margin: 0,
-    fontSize: 15.5,
-    fontWeight: 700,
-    letterSpacing: '-0.01em',
+    fontSize: 32,
+    fontWeight: 600,
+    letterSpacing: '-0.02em',
+    lineHeight: 1.12,
   },
-  viewDetailsLink: {
+  analyzeDesc: {
+    margin: 0,
+    fontSize: 14,
+    fontWeight: 500,
+    opacity: 0.7,
+    lineHeight: 1.5,
+    color: '#FFFFFF',
+    maxWidth: 480,
+  },
+  analyzeActions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingTop: 6,
+  },
+  analyzeImgWrap: {
+    background: '#283D16',
+    padding: 20,
+    display: 'flex',
+    alignItems: 'center',
+  },
+  analyzeImg: {
+    width: '100%',
+    height: 220,
+    objectFit: 'cover',
+    display: 'block',
+    border: '1px solid #283D16',
+  },
+  blackBtn: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 4,
-    fontSize: 12,
-    fontWeight: 600,
-    color: '#2D5A3F',
-  },
-  nutritionBody: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 18,
-    flexWrap: 'wrap',
-  },
-  ringWrap: {
-    position: 'relative',
-    width: 128,
-    height: 128,
-    flexShrink: 0,
-  },
-  ringCenter: {
-    position: 'absolute',
-    inset: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ringValue: {
-    fontSize: 21,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-  },
-  ringSub: {
-    fontSize: 10.5,
-    color: 'var(--text-secondary)',
-  },
-  macroList: {
-    flex: 1,
-    minWidth: 170,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 11,
-  },
-  macroRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    fontSize: 13,
-  },
-  macroLabel: {
-    display: 'flex',
-    alignItems: 'center',
     gap: 8,
-    color: '#3F3F46',
+    background: '#111111',
+    color: '#FFFFFF',
+    padding: '12px 20px',
+    fontSize: 13.5,
     fontWeight: 500,
   },
-  macroVal: {
-    color: '#52525B',
-    fontSize: 12.5,
-  },
-  bottomRow: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(255px, 1fr))',
-    gap: 18,
-  },
-  card: {
-    padding: '18px 20px',
-  },
-  quickGrid: {
-    marginTop: 12,
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, 1fr)',
-    gap: 10,
-  },
-  quickTile: {
-    borderRadius: 15,
-    padding: '13px 12px',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    gap: 12,
-    cursor: 'pointer',
-  },
-  quickIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    background: 'rgba(255,255,255,0.75)',
-    display: 'flex',
+  whiteOutlineBtn: {
+    display: 'inline-flex',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickBottom: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  quickLabel: {
-    fontSize: 12.5,
-    fontWeight: 600,
-    color: '#18181B',
-  },
-  avgBadge: {
-    fontSize: 11,
-    fontWeight: 600,
-    background: '#F1F5EE',
-    border: '1px solid #DFEAD7',
-    padding: '4px 10px',
-    borderRadius: 999,
-    color: '#3F5E44',
-  },
-  emptyWeekWrap: {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    minHeight: 150,
-  },
-  emptyWeekCenter: {
-    textAlign: 'center',
-    padding: '10px 8px 14px',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 4,
-  },
-  emptyWeekTitle: {
+    gap: 6,
+    background: '#FFFFFF',
+    color: '#111111',
+    padding: '12px 18px',
     fontSize: 13.5,
-    fontWeight: 700,
-    color: '#18181B',
+    fontWeight: 500,
   },
-  emptyWeekSub: {
-    fontSize: 11.5,
-    color: 'var(--text-secondary)',
-    maxWidth: 210,
-    lineHeight: 1.4,
+  nutritionGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+    gap: 24,
   },
-  emptyBarsRow: {
+  twoColGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+    gap: 24,
+  },
+  cardWhite: {
+    background: '#FFFFFF',
+    border: '1px solid #D4D4D0',
+    padding: 24,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 16,
+  },
+  cardBlack: {
+    background: '#111111',
+    color: '#FFFFFF',
+    border: '1px solid #111111',
+    padding: 24,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  cardHeader: {
     display: 'flex',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: 8,
   },
-  emptyBarCol: {
-    flex: 1,
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: 600,
+    letterSpacing: '0.06em',
+    color: '#6E6E6B',
+  },
+  eyebrowLight: {
+    fontSize: 11,
+    fontWeight: 600,
+    letterSpacing: '0.06em',
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+  inlineLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: '#111111',
+  },
+  calorieRow: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  bigCalorie: {
+    fontSize: 36,
+    fontWeight: 400,
+    letterSpacing: '-0.02em',
+    color: '#111111',
+  },
+  calorieTarget: {
+    fontSize: 13.5,
+    color: '#6E6E6B',
+  },
+  progressTrack: {
+    width: '100%',
+    height: 6,
+    background: '#E8E8E5',
+  },
+  progressFill: {
+    height: '100%',
+    background: '#66752A',
+    transition: 'width 220ms cubic-bezier(0.2, 0, 0, 1)',
+  },
+  macroGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    gap: 10,
+  },
+  macroCell: {
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: 12,
+  },
+  rhythmStats: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+  },
+  rhythmRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    fontSize: 13.5,
+    paddingBottom: 10,
+    borderBottom: '1px solid #2A2A2A',
+  },
+  waterBtn: {
+    background: '#283D16',
+    color: '#FFFFFF',
+    border: '1px solid #66752A',
+    padding: '4px 10px',
+    fontSize: 11.5,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  nudgeBox: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 8,
+    background: '#1E1E1E',
+    border: '1px solid #2A2A2A',
+    padding: 12,
+    fontSize: 12.5,
+    lineHeight: 1.45,
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+  whiteBtn: {
+    width: '100%',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    background: '#FFFFFF',
+    color: '#111111',
+    padding: '12px 18px',
+    fontSize: 13.5,
+    fontWeight: 500,
+  },
+  slotStrip: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    gap: 8,
+  },
+  slotBox: {
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: 10,
+  },
+  emptyBox: {
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: 16,
+    fontSize: 13,
+    color: '#6E6E6B',
+  },
+  recentList: {
+    display: 'flex',
+    flexDirection: 'column',
+    borderTop: '1px solid #E8E8E5',
+  },
+  recentRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+    padding: '10px 0',
+    borderBottom: '1px solid #E8E8E5',
+  },
+  chartArea: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(7, 1fr)',
+    gap: 8,
+    height: 112,
+    alignItems: 'end',
+  },
+  barCol: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     gap: 6,
-  },
-  emptyBarStub: {
-    width: '100%',
-    maxWidth: 24,
-    height: 14,
-    borderRadius: 6,
-    background: '#ECECE6',
-  },
-  chartArea: {
-    height: 150,
-    display: 'flex',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingTop: 12,
-  },
-  barCol: {
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 8,
     height: '100%',
   },
   barTrack: {
     flex: 1,
     width: '100%',
-    maxWidth: 24,
+    background: '#F5F5F3',
     display: 'flex',
     alignItems: 'flex-end',
   },
   barFill: {
     width: '100%',
-    borderRadius: '8px 8px 4px 4px',
-    background: 'linear-gradient(180deg, #69AD3B 0%, #A9DA81 100%)',
+    transition: 'height 220ms cubic-bezier(0.2, 0, 0, 1)',
   },
   barLabel: {
     fontSize: 11,
-    color: 'var(--text-secondary)',
-    fontWeight: 500,
+    color: '#6E6E6B',
   },
-  plusCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 999,
-    background: '#2E6A38',
+  intelPreview: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 12,
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: 12,
   },
-  mealList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
+  intelThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 9999,
+    objectFit: 'cover',
+    flexShrink: 0,
   },
-  mealRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: '8px 10px',
-    borderRadius: 12,
-    background: '#F9F8F4',
-  },
-  mealLeft: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 9,
-  },
-  mealName: {
-    fontSize: 13,
-    fontWeight: 600,
-  },
-  mealRight: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-  },
-  mealKcal: {
+  metaNote: {
     fontSize: 12,
-    color: 'var(--text-secondary)',
-    fontWeight: 500,
-  },
-  journeyBanner: {
-    position: 'relative',
-    overflow: 'hidden',
-    background: 'linear-gradient(105deg, #1A3626 0%, #2B503B 55%, #4D7155 100%)',
-    borderRadius: 20,
-    padding: '20px 26px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 14,
-    color: '#FFFFFF',
-  },
-  journeyMountains: {
-    position: 'absolute',
-    inset: 0,
-    width: '100%',
-    height: '100%',
-    pointerEvents: 'none',
-  },
-  journeyLeft: {
-    position: 'relative',
-    zIndex: 1,
-  },
-  journeyTitle: {
-    margin: 0,
-    fontSize: 18,
-    fontWeight: 700,
-  },
-  journeySub: {
-    margin: '3px 0 0',
-    fontSize: 12.5,
-    color: '#D1E0D6',
-  },
-  journeyBtn: {
-    position: 'relative',
-    zIndex: 1,
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 8,
-    background: 'rgba(255, 255, 255, 0.16)',
-    border: '1px solid rgba(255, 255, 255, 0.25)',
-    color: '#FFFFFF',
-    padding: '9px 18px',
-    borderRadius: 999,
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-    backdropFilter: 'blur(8px)',
-  },
-  guestBanner: {
-    background: '#EEF6E8',
-    border: '1px solid #CFE3C6',
-    borderRadius: 16,
-    padding: '12px 18px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  guestBtn: {
-    background: '#1B3A29',
-    color: '#FFFFFF',
-    padding: '8px 16px',
-    borderRadius: 999,
-    fontSize: 12.5,
-    fontWeight: 600,
-  },
-  pulseRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 12,
-    alignItems: 'center',
-  },
-  pulsePill: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 8,
-    background: '#FFFFFF',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 999,
-    padding: '8px 14px',
-    fontSize: 13,
-    boxShadow: 'var(--shadow-card)',
-  },
-  pulseAddBtn: {
-    background: '#E0F2FE',
-    color: '#0369A1',
-    border: 'none',
-    borderRadius: 999,
-    padding: '3px 9px',
-    fontSize: 11.5,
-    fontWeight: 700,
-    cursor: 'pointer',
+    color: '#6E6E6B',
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    padding: '10px 12px',
   },
 };

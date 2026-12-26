@@ -48,7 +48,7 @@ export default function LoginPage() {
           <div style={authStyles.logoBox}>
             <Leaf size={20} color="#58A52A" fill="#58A52A" />
           </div>
-          <span style={authStyles.brandName}>Vida AI</span>
+          <span style={authStyles.brandName}>Vida.ai</span>
         </Link>
 
         <h1 style={authStyles.title}>Welcome back</h1>
@@ -102,7 +102,7 @@ export default function LoginPage() {
         </form>
 
         <p style={authStyles.footerText}>
-          New to Vida AI?{' '}
+          New to Vida.ai?{' '}
           <Link href="/register" style={authStyles.link}>
             Create an account
           </Link>
@@ -126,7 +126,7 @@ const authStyles: Record<string, React.CSSProperties> = {
     maxWidth: 420,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 26,
+    borderRadius: 0,
     padding: 32,
     boxShadow: '0 24px 60px -20px rgba(24, 24, 27, 0.1)',
   },
@@ -139,7 +139,7 @@ const authStyles: Record<string, React.CSSProperties> = {
   logoBox: {
     width: 34,
     height: 34,
-    borderRadius: 12,
+    borderRadius: 0,
     background: 'var(--accent-green-soft)',
     display: 'flex',
     alignItems: 'center',
@@ -166,7 +166,7 @@ const authStyles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     color: 'var(--accent-red)',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 500,
     marginBottom: 16,
@@ -190,7 +190,7 @@ const authStyles: Record<string, React.CSSProperties> = {
     gap: 10,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '11px 14px',
   },
   input: {
@@ -210,7 +210,7 @@ const authStyles: Record<string, React.CSSProperties> = {
     background: '#18181B',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '13px 18px',
     fontSize: 14,
     fontWeight: 600,

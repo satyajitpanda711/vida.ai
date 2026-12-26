@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { FoodAnalyzer, type EditableFoodAnalysis } from '@/components/FoodAnalyzer';
+import { ONBOARDING_DRAFT_KEY } from '@/components/OnboardingFlow';
 
 const SAMPLE_BARCODES = [
   { label: 'Nutella', barcode: '3017620422003', emoji: '🍫' },
@@ -55,7 +57,10 @@ function ScanPageContent() {
   const initialQ = searchParams.get('q') ?? '';
   const { user, loading: authLoading, apiFetch } = useAuth();
 
-  const [mode, setMode] = useState<'camera' | 'manual'>(initialQ ? 'manual' : 'camera');
+  const [mode, setMode] = useState<'analyze' | 'camera' | 'manual'>(
+    initialQ ? 'manual' : 'analyze'
+  );
+  const [loggedSuccess, setLoggedSuccess] = useState<string | null>(null);
   const [guestScanUsed, setGuestScanUsed] = useState(false);
   const [query, setQuery] = useState(initialQ);
   const [searching, setSearching] = useState(false);
@@ -188,10 +193,46 @@ function ScanPageContent() {
     }
   }
 
+  async function handleLogAnalyzedMeal(edited: EditableFoodAnalysis) {
+    setLoggedSuccess(null);
+    if (!user) {
+      try {
+        sessionStorage.setItem(
+          ONBOARDING_DRAFT_KEY,
+          JSON.stringify({
+            goal: 'eat_healthier',
+            pendingMeal: edited,
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      router.push('/register?from=onboarding');
+      return;
+    }
+
+    const res = await apiFetch('/api/logs', {
+      method: 'POST',
+      body: JSON.stringify({
+        mealType: edited.mealType,
+        customName: edited.mealTitle,
+        portionLabel: edited.portionLabel,
+        dataSource: edited.provenance === 'user_entered' ? 'manual' : 'ai_estimated',
+        idempotencyKey: edited.idempotencyKey,
+        nutrients: edited.nutrients,
+        notes: `Analyzed via Vida: ${edited.assumptions}`,
+      }),
+    });
+
+    if (res.ok) {
+      setLoggedSuccess(`Added "${edited.mealTitle}" to your Journal.`);
+    }
+  }
+
   return (
     <AppShell
-      title="Scan & Search"
-      subtitle="Scan a barcode with your camera, enter a barcode, or search products by name."
+      title="Analyze Food"
+      subtitle="Upload a food photo, scan a barcode, or describe a meal to see ingredients & nutrition."
     >
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -199,7 +240,7 @@ function ScanPageContent() {
         className="vida-card"
         style={styles.container}
       >
-        {!authLoading && !user && (
+        {!authLoading && !user && mode !== 'analyze' && (
           <div style={guestScanUsed ? styles.guestLimitBanner : styles.guestInfoBanner}>
             <span>
               {guestScanUsed
@@ -214,18 +255,27 @@ function ScanPageContent() {
           </div>
         )}
 
-        {!authLoading && !user && guestScanUsed ? null : (
+        {loggedSuccess && (
+          <div style={styles.guestInfoBanner}>
+            <span>{loggedSuccess}</span>
+            <Link href="/tracker" style={styles.guestCtaBtn}>
+              View in Journal
+            </Link>
+          </div>
+        )}
+
+        {!authLoading && !user && guestScanUsed && mode !== 'analyze' ? null : (
           <>
             {/* Segmented Toggle */}
         <div style={styles.toggleWrap}>
-          {(['camera', 'manual'] as const).map((tab) => {
+          {(['analyze', 'camera', 'manual'] as const).map((tab) => {
             const active = mode === tab;
             return (
               <button
                 key={tab}
                 type="button"
                 onClick={() => {
-                  if (tab === 'manual' && scanning) void stopCamera();
+                  if (tab !== 'camera' && scanning) void stopCamera();
                   setMode(tab);
                 }}
                 style={styles.toggleBtn}
@@ -247,15 +297,38 @@ function ScanPageContent() {
                     color: active ? '#FFFFFF' : '#18181B',
                   }}
                 >
-                  {tab === 'camera' ? <Camera size={15} /> : <Search size={15} />}
-                  {tab === 'camera' ? 'Camera Scan' : 'Search / Barcode'}
+                  {tab === 'analyze' ? (
+                    <Sparkles size={15} />
+                  ) : tab === 'camera' ? (
+                    <Camera size={15} />
+                  ) : (
+                    <Search size={15} />
+                  )}
+                  {tab === 'analyze'
+                    ? 'Analyze Meal / Photo'
+                    : tab === 'camera'
+                      ? 'Scan Barcode'
+                      : 'Search Foods'}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {mode === 'camera' ? (
+        {mode === 'analyze' ? (
+          <FoodAnalyzer
+            goal={
+              user?.biometrics?.fitnessGoal === 'lose'
+                ? 'lose'
+                : user?.biometrics?.fitnessGoal === 'gain'
+                  ? 'gain'
+                  : 'eat_healthier'
+            }
+            onAnalysisComplete={() => router.push('/scan/results')}
+            onLogMeal={handleLogAnalyzedMeal}
+            logButtonLabel={user ? 'Add to my Journal' : 'Save & add to Journal'}
+          />
+        ) : mode === 'camera' ? (
           <div style={styles.cameraArea}>
             <div style={styles.viewfinder}>
               <div id="vida-qr-reader" style={{ width: '100%', minHeight: 260 }} />
@@ -492,31 +565,29 @@ const styles: Record<string, React.CSSProperties> = {
   },
   toggleWrap: {
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    background: '#F2EFE7',
-    padding: 4,
-    borderRadius: 999,
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    background: '#FFFFFF',
+    borderBottom: '1px solid #D4D4D0',
     marginBottom: 22,
   },
   toggleBtn: {
     position: 'relative',
     border: 'none',
     background: 'transparent',
-    padding: '10px 16px',
-    borderRadius: 999,
-    fontSize: 13.5,
-    fontWeight: 600,
+    padding: '12px 10px',
+    borderRadius: 0,
+    fontSize: 13,
+    fontWeight: 500,
     cursor: 'pointer',
     display: 'flex',
     justifyContent: 'center',
-    color: '#18181B',
+    color: '#111111',
   },
   toggleActiveBg: {
     position: 'absolute',
     inset: 0,
-    borderRadius: 999,
-    background: '#224C30',
-    boxShadow: '0 4px 14px rgba(34, 76, 48, 0.28)',
+    borderRadius: 0,
+    background: '#111111',
   },
   cameraArea: {
     display: 'flex',
@@ -528,10 +599,10 @@ const styles: Record<string, React.CSSProperties> = {
     position: 'relative',
     width: '100%',
     minHeight: 245,
-    borderRadius: 20,
+    borderRadius: 0,
     overflow: 'hidden',
-    background: 'linear-gradient(125deg, #1E3D2A 0%, #34583D 55%, #557052 100%)',
-    border: '1px solid #2C4B37',
+    background: '#283D16',
+    border: '1px solid #111111',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -582,27 +653,26 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 8,
-    background: '#42793E',
+    background: '#66752A',
     color: '#FFFFFF',
-    border: 'none',
-    borderRadius: 999,
+    border: '1px solid #283D16',
+    borderRadius: 0,
     padding: '12px 26px',
     fontSize: 14,
-    fontWeight: 600,
+    fontWeight: 500,
     cursor: 'pointer',
-    boxShadow: '0 8px 20px rgba(66, 121, 62, 0.3)',
   },
   stopBtn: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 8,
-    background: 'var(--accent-red)',
+    background: '#BA1A1A',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '12px 24px',
     fontSize: 14,
-    fontWeight: 600,
+    fontWeight: 500,
     cursor: 'pointer',
   },
   manualSection: {
@@ -626,9 +696,9 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    background: '#FAF8F3',
-    border: '1px solid var(--border-warm)',
-    borderRadius: 14,
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    borderRadius: 0,
     padding: '12px 16px',
   },
   input: {
@@ -643,13 +713,13 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    background: '#18181B',
+    background: '#111111',
     color: '#FFFFFF',
     border: 'none',
-    borderRadius: 14,
-    padding: '13px 20px',
+    borderRadius: 0,
+    padding: '14px 20px',
     fontSize: 14,
-    fontWeight: 600,
+    fontWeight: 500,
     cursor: 'pointer',
   },
   errorBox: {
@@ -657,7 +727,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-red-soft)',
     color: 'var(--accent-red)',
     padding: '10px 14px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13,
   },
   resultsWrap: {
@@ -682,7 +752,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 12,
     padding: '10px 12px',
-    borderRadius: 14,
+    borderRadius: 0,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
   },
@@ -695,7 +765,7 @@ const styles: Record<string, React.CSSProperties> = {
   resultImgBox: {
     width: 44,
     height: 44,
-    borderRadius: 10,
+    borderRadius: 0,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     display: 'flex',
@@ -741,7 +811,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 7,
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '7px 14px',
     fontSize: 12.5,
     fontWeight: 500,
@@ -767,7 +837,7 @@ const styles: Record<string, React.CSSProperties> = {
   featureIcon: {
     width: 38,
     height: 38,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#EBF5E6',
     border: '1px solid #D7EACF',
     display: 'flex',
@@ -788,7 +858,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#EEF6E8',
     border: '1px solid #CFE3C6',
     color: '#1E462B',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '10px 14px',
     fontSize: 12.5,
     fontWeight: 500,
@@ -798,7 +868,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'var(--accent-amber-soft)',
     border: '1px solid #F6DDA0',
     color: '#78350F',
-    borderRadius: 14,
+    borderRadius: 0,
     padding: '12px 14px',
     fontSize: 13,
     fontWeight: 500,
@@ -813,7 +883,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1E462B',
     color: '#FFFFFF',
     padding: '7px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     fontSize: 12.5,
     fontWeight: 600,
     whiteSpace: 'nowrap',

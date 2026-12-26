@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { buildNutritionReportPdf } from '@/lib/pdf';
 import type { PersonalInsights } from '@/lib/schemas';
 
 interface CalorieReportData {
@@ -90,6 +91,29 @@ export default function ReportsPage() {
     });
   }, [user, days, apiFetch]);
 
+  function handleExportPdf() {
+    if (!report || !user) return;
+    const pdfBytes = buildNutritionReportPdf({
+      userName: user.name,
+      periodDays: report.periodDays,
+      activeLoggedDays: report.activeLoggedDays,
+      goals: report.goals,
+      averageDaily: report.averageDaily,
+      dailyBreakdown: report.dailyBreakdown,
+      weightLogs,
+      aiInsights: report.aiInsights,
+    });
+    const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vida-ai-report-${days}d.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   const totalCalories = report
     ? Math.round(report.dailyBreakdown.reduce((acc, d) => acc + d.calories, 0))
     : 0;
@@ -133,8 +157,8 @@ export default function ReportsPage() {
 
   return (
     <AppShell
-      title="Reports"
-      subtitle="Track your nutrition, habits, and progress over time."
+      title="Insights"
+      subtitle="Learn from your eating patterns, macro balance, and weekly progress."
     >
       {loading ? (
         <div className="vida-card" style={{ padding: 32 }}>Loading reports...</div>
@@ -170,11 +194,16 @@ export default function ReportsPage() {
             </div>
             <button
               type="button"
-              onClick={() => window.print()}
-              style={styles.exportBtn}
+              disabled={!report}
+              onClick={handleExportPdf}
+              style={{
+                ...styles.exportBtn,
+                opacity: report ? 1 : 0.5,
+                cursor: report ? 'pointer' : 'not-allowed',
+              }}
             >
               <Download size={14} />
-              <span>Export</span>
+              <span>Export PDF</span>
             </button>
           </div>
 
@@ -548,7 +577,7 @@ export default function ReportsPage() {
                                   style={{
                                     ...styles.barFill,
                                     height: `${pct}%`,
-                                    background: 'linear-gradient(180deg, #2E6A38 0%, #86EFAC 100%)',
+                                    background: '#66752A',
                                   }}
                                 />
                               </div>
@@ -625,7 +654,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 7,
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '7px 14px',
   },
   periodSelect: {
@@ -644,7 +673,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
     color: '#18181B',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: '8px 16px',
     fontSize: 13,
     fontWeight: 600,
@@ -656,7 +685,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: 'wrap',
     background: '#FFFFFF',
     border: '1px solid var(--border-warm)',
-    borderRadius: 999,
+    borderRadius: 0,
     padding: 5,
   },
   tabBtn: {
@@ -666,7 +695,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: 'none',
     background: 'transparent',
     padding: '9px 14px',
-    borderRadius: 999,
+    borderRadius: 0,
     fontSize: 13,
     fontWeight: 600,
     cursor: 'pointer',
@@ -676,7 +705,7 @@ const styles: Record<string, React.CSSProperties> = {
   tabActiveBg: {
     position: 'absolute',
     inset: 0,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#1E462B',
   },
   kpiGrid: {
@@ -698,7 +727,7 @@ const styles: Record<string, React.CSSProperties> = {
   kpiIcon: {
     width: 30,
     height: 30,
-    borderRadius: 999,
+    borderRadius: 0,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -747,7 +776,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: '1px solid #CFE3C6',
     color: '#2E6A38',
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   emptyChart: {
     height: 150,
@@ -808,7 +837,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--text-secondary)',
   },
   legendItem: { display: 'inline-flex', alignItems: 'center', gap: 6 },
-  dot: { width: 8, height: 8, borderRadius: 999, display: 'inline-block' },
+  dot: { width: 8, height: 8, borderRadius: 0, display: 'inline-block' },
   dashSample: {
     width: 14,
     borderTop: '2px dashed #52525B',
@@ -842,7 +871,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     fontSize: 13,
   },
-  sqDot: { width: 9, height: 9, borderRadius: 3 },
+  sqDot: { width: 9, height: 9, borderRadius: 0 },
   donutName: { flex: 1, color: '#3F3F46', fontWeight: 500 },
   donutVal: { fontWeight: 700 },
   donutPct: { color: 'var(--text-secondary)', fontSize: 12 },
@@ -856,7 +885,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#FAF8F3',
     border: '1px solid var(--border-warm)',
     padding: '4px 10px',
-    borderRadius: 999,
+    borderRadius: 0,
     color: 'var(--text-secondary)',
   },
   progressList: { display: 'flex', flexDirection: 'column', gap: 10 },
@@ -866,7 +895,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'space-between',
     gap: 10,
     padding: '9px 12px',
-    borderRadius: 12,
+    borderRadius: 0,
     background: '#FAF8F3',
     fontSize: 13,
   },
@@ -884,12 +913,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 11.5,
     fontWeight: 600,
     padding: '3px 9px',
-    borderRadius: 999,
+    borderRadius: 0,
   },
   aiInsightsCard: {
-    background: 'linear-gradient(135deg, #EEF6E8 0%, #DCECD5 100%)',
-    border: '1px solid #CFE3C6',
-    borderRadius: 22,
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+    borderRadius: 0,
     padding: '20px 22px',
     display: 'flex',
     alignItems: 'center',
@@ -904,7 +933,7 @@ const styles: Record<string, React.CSSProperties> = {
   trophyCircle: {
     width: 28,
     height: 28,
-    borderRadius: 999,
+    borderRadius: 0,
     background: '#2E6A38',
     display: 'flex',
     alignItems: 'center',
@@ -924,7 +953,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#1B3A29',
     color: '#FFFFFF',
     padding: '10px 18px',
-    borderRadius: 12,
+    borderRadius: 0,
     fontSize: 13.5,
     fontWeight: 600,
   },

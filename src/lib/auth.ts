@@ -8,8 +8,8 @@ import { User, type IUser } from '@/models/User';
 export const ACCESS_COOKIE_NAME = 'vida_access_token';
 export const REFRESH_COOKIE_NAME = 'vida_refresh_token';
 
-const ACCESS_TTL_SECONDS = 15 * 60; // 15 minutes
-const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const ACCESS_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 const JWT_ISSUER = 'vida-ai';
 const JWT_AUDIENCE = 'vida-ai-api';
