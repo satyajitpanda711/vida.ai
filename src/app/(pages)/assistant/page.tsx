@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { Bookmark, Bot, CalendarDays, Check, Flame, Send, Sparkles } from 'lucide-react';
+import { Bookmark, Bot, CalendarDays, Check, Flame, Send, Sparkles, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
 import type { AssistantReply } from '@/lib/schemas';
 
 interface ChatTurn {
@@ -27,6 +28,7 @@ const QUICK_PROMPTS = [
 
 export default function AssistantPage() {
   const { user, loading, apiFetch } = useAuth();
+  const { showToast } = useToast();
   const [question, setQuestion] = useState('');
   const [sending, setSending] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -36,7 +38,23 @@ export default function AssistantPage() {
     carbs: number;
     fat: number;
   } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    void apiFetch<{ messages: ChatTurn[] }>('/api/assistant/chat').then((res) => {
+      if (res.ok && res.data?.messages) {
+        setTurns(res.data.messages);
+      }
+    });
+  }, [user, apiFetch]);
+
+  async function clearHistory() {
+    const res = await apiFetch('/api/assistant/chat', { method: 'DELETE' });
+    if (res.ok) {
+      setTurns([]);
+      showToast('Chat history cleared.', 'info');
+    }
+  }
 
   async function sendQuestion(promptText: string) {
     const clean = promptText.trim();
@@ -77,7 +95,6 @@ export default function AssistantPage() {
   }
 
   async function handleAddToPlan(rec: AssistantReply['recommendations'][number]) {
-    setToast(null);
     const res = await apiFetch('/api/planner/add-meal', {
       method: 'POST',
       body: JSON.stringify({
@@ -93,12 +110,13 @@ export default function AssistantPage() {
       }),
     });
     if (res.ok) {
-      setToast(`Added "${rec.name}" to your ${rec.mealType} Meal Plan!`);
+      showToast(`Added "${rec.name}" to your ${rec.mealType} Meal Plan!`, 'success');
+    } else {
+      showToast(res.error || 'Could not add meal to plan.', 'error');
     }
   }
 
   async function handleLogRec(rec: AssistantReply['recommendations'][number]) {
-    setToast(null);
     const res = await apiFetch('/api/logs', {
       method: 'POST',
       body: JSON.stringify({
@@ -117,12 +135,13 @@ export default function AssistantPage() {
       }),
     });
     if (res.ok) {
-      setToast(`Logged "${rec.name}" as eaten in today's ${rec.mealType}!`);
+      showToast(`Logged "${rec.name}" in today's ${rec.mealType}!`, 'success');
+    } else {
+      showToast(res.error || 'Could not log meal.', 'error');
     }
   }
 
   async function handleSaveStaple(rec: AssistantReply['recommendations'][number]) {
-    setToast(null);
     const res = await apiFetch('/api/staples', {
       method: 'POST',
       body: JSON.stringify({
@@ -143,7 +162,9 @@ export default function AssistantPage() {
       }),
     });
     if (res.ok) {
-      setToast(`Saved "${rec.name}" to My Staples!`);
+      showToast(`Saved "${rec.name}" to My Staples!`, 'success');
+    } else {
+      showToast(res.error || 'Could not save staple.', 'error');
     }
   }
 
@@ -186,15 +207,24 @@ export default function AssistantPage() {
               <span style={styles.budgetPill}>
                 <strong>{remaining.fat}g</strong> fat left
               </span>
-            </div>
-          )}
-
-          {toast && (
-            <div style={styles.toastBox}>
-              <span>{toast}</span>
-              <Link href="/tracker" style={{ fontWeight: 700, textDecoration: 'underline' }}>
-                View Journal →
-              </Link>
+              {turns.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void clearHistory()}
+                  style={{
+                    ...styles.budgetPill,
+                    cursor: 'pointer',
+                    background: '#FFFFFF',
+                    color: '#6E6E6B',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Trash2 size={13} />
+                  <span>Clear Chat</span>
+                </button>
+              )}
             </div>
           )}
 

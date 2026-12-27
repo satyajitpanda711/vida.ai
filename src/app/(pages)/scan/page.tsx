@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
 import { FoodAnalyzer, type EditableFoodAnalysis } from '@/components/FoodAnalyzer';
 import { ONBOARDING_DRAFT_KEY } from '@/components/OnboardingFlow';
 
@@ -56,6 +57,7 @@ function ScanPageContent() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') ?? '';
   const { user, loading: authLoading, apiFetch } = useAuth();
+  const { showToast } = useToast();
 
   const [mode, setMode] = useState<'analyze' | 'camera' | 'manual'>(
     initialQ ? 'manual' : 'analyze'
@@ -226,6 +228,9 @@ function ScanPageContent() {
 
     if (res.ok) {
       setLoggedSuccess(`Added "${edited.mealTitle}" to your Journal.`);
+      showToast(`Added "${edited.mealTitle}" to your Journal.`, 'success');
+    } else {
+      showToast(res.error || 'Could not save meal.', 'error');
     }
   }
 

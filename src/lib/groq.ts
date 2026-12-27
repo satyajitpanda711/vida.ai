@@ -54,44 +54,41 @@ function extractJsonText(raw: string): string {
 async function runStructuredJsonPrompt<T>(
   systemPrompt: string,
   userPrompt: string,
-  schema: { parse: (data: unknown) => T }
+  schema: { parse: (data: unknown) => T },
+  maxCompletionTokens = 8192
 ): Promise<T> {
   const groq = getGroqClient();
   const model = getGroqModel();
 
-  let rawContent: string | null | undefined;
-
-  try {
+  const callGroq = async (useStrictJsonFormat: boolean, extraHint?: string) => {
     const completion = await groq.chat.completions.create({
       model,
       temperature: 0.2,
-      max_completion_tokens: 4096,
-      response_format: { type: 'json_object' },
+      max_completion_tokens: maxCompletionTokens,
+      ...(useStrictJsonFormat ? { response_format: { type: 'json_object' as const } } : {}),
       messages: [
-        { role: 'system', content: systemPrompt },
+        {
+          role: 'system',
+          content: extraHint ? `${systemPrompt}\n\n${extraHint}` : systemPrompt,
+        },
         { role: 'user', content: userPrompt },
       ],
     });
-    rawContent = completion.choices[0]?.message?.content;
+    return completion.choices[0]?.message?.content;
+  };
+
+  let rawContent: string | null | undefined;
+  try {
+    rawContent = await callGroq(true);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (!msg.includes('json_validate_failed') && !msg.includes('400')) {
       throw err;
     }
-    // Fallback without strict response_format when reasoning models fail json_validate_failed
-    const fallbackCompletion = await groq.chat.completions.create({
-      model,
-      temperature: 0.2,
-      max_completion_tokens: 4096,
-      messages: [
-        {
-          role: 'system',
-          content: `${systemPrompt}\n\nCRITICAL: Output ONLY a raw valid JSON object with no markdown fences or extra commentary.`,
-        },
-        { role: 'user', content: userPrompt },
-      ],
-    });
-    rawContent = fallbackCompletion.choices[0]?.message?.content;
+    rawContent = await callGroq(
+      false,
+      'CRITICAL: Output ONLY a raw valid JSON object with no markdown fences or extra commentary.'
+    );
   }
 
   if (!rawContent) {
@@ -102,7 +99,19 @@ async function runStructuredJsonPrompt<T>(
   try {
     parsedJson = JSON.parse(extractJsonText(rawContent));
   } catch {
-    throw new Error('Groq API returned invalid JSON.');
+    // Retry once without strict json_object and request compact JSON in case of truncation/formatting glitch
+    const retryContent = await callGroq(
+      false,
+      'CRITICAL: Output ONLY compact, valid JSON matching the schema. Keep strings concise so the JSON is not truncated.'
+    );
+    if (!retryContent) {
+      throw new Error('Groq API returned an empty response.');
+    }
+    try {
+      parsedJson = JSON.parse(extractJsonText(retryContent));
+    } catch {
+      throw new Error('Groq API returned invalid JSON. Please try fewer days or retry.');
+    }
   }
 
   // Validate against Zod schema before returning or saving

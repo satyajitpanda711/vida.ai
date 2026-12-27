@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth, type UserProfile } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
 
 const DIET_OPTIONS = [
   'High Protein',
@@ -57,6 +58,7 @@ const TABS: Array<{ id: ProfileTab; label: string; icon: React.ReactNode }> = [
 export default function ProfilePage() {
   const router = useRouter();
   const { user, loading, apiFetch, setUser, logout } = useAuth();
+  const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [name, setName] = useState('');
@@ -144,9 +146,9 @@ export default function ProfilePage() {
     setProtein(targetProtein);
     setFat(targetFat);
     setCarbs(targetCarbs);
-    setMessage(
-      `Calculated ${targetCalories} kcal/day (${targetProtein}g P · ${targetCarbs}g C · ${targetFat}g F). Click Save Changes to persist.`
-    );
+    const msg = `Calculated ${targetCalories} kcal/day (${targetProtein}g P · ${targetCarbs}g C · ${targetFat}g F). Click Save Changes to persist.`;
+    setMessage(msg);
+    showToast(msg, 'info');
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -178,12 +180,15 @@ export default function ProfilePage() {
     setSaving(false);
 
     if (!res.ok || !res.data?.user) {
-      setError(res.error || 'Failed to update profile');
+      const errMsg = res.error || 'Failed to update profile';
+      setError(errMsg);
+      showToast(errMsg, 'error');
       return;
     }
 
     setUser(res.data.user);
     setMessage('Profile, goals, and preferences saved.');
+    showToast('Profile, goals, and preferences saved.', 'success');
   }
 
   async function handleLogout() {

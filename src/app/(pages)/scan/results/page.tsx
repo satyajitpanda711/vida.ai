@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, ScanBarcode } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
 import {
   FoodAnalyzer,
   LATEST_ANALYSIS_KEY,
@@ -17,6 +18,7 @@ import type { FoodAnalysis } from '@/lib/schemas';
 export default function AnalysisResultsPage() {
   const router = useRouter();
   const { user, apiFetch } = useAuth();
+  const { showToast } = useToast();
   const [initialAnalysis, setInitialAnalysis] = useState<FoodAnalysis | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loggedSuccess, setLoggedSuccess] = useState<string | null>(null);
@@ -69,6 +71,9 @@ export default function AnalysisResultsPage() {
 
     if (res.ok) {
       setLoggedSuccess(`Added "${edited.mealTitle}" to your Journal.`);
+      showToast(`Added "${edited.mealTitle}" to your Journal.`, 'success');
+    } else {
+      showToast(res.error || 'Could not save meal.', 'error');
     }
   }
 

@@ -6,13 +6,16 @@ import {
   Camera,
   Check,
   Edit3,
+  ExternalLink,
   Flame,
   Leaf,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { buildGoogleSearchUrl, formatCacheTimestamp } from '@/lib/verify-links';
 import { classifyApiFailure, type ClassifiedFailure } from '@/lib/api-error';
 import { AnalysisConfidenceIndicator } from '@/components/fallbacks/AnalysisConfidenceIndicator';
 import { FoodAnalysisFailure } from '@/components/fallbacks/FoodAnalysisFailure';
@@ -88,6 +91,10 @@ export function FoodAnalyzer({
   const [scale, setScale] = useState<number>(1);
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
+  const [cacheMeta, setCacheMeta] = useState<{
+    cached: boolean;
+    cachedAt?: string;
+  } | null>(null);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -129,7 +136,7 @@ export function FoodAnalyzer({
     }
   }
 
-  async function runAnalysis(customDescription?: string) {
+  async function runAnalysis(customDescription?: string, forceRefresh = false) {
     const targetDesc = (customDescription ?? description).trim();
     if (targetDesc.length < 2 && ocrText.trim().length < 8) {
       setFailure(
@@ -157,6 +164,7 @@ export function FoodAnalyzer({
           description: targetDesc || 'Food from uploaded photo',
           goal,
           ocrText: ocrText.trim() || undefined,
+          force: forceRefresh || undefined,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -173,6 +181,10 @@ export function FoodAnalyzer({
       }
 
       const data: FoodAnalysis = json.data.analysis;
+      setCacheMeta({
+        cached: Boolean(json.data.cached),
+        cachedAt: typeof json.data.cachedAt === 'string' ? json.data.cachedAt : undefined,
+      });
       try {
         sessionStorage.setItem(LATEST_ANALYSIS_KEY, JSON.stringify(data));
       } catch {
@@ -327,10 +339,40 @@ export function FoodAnalyzer({
             ) : (
               <h3 style={styles.resultTitle}>{analysis.mealTitle}</h3>
             )}
-            <div style={styles.portionText}>Portion: {analysis.portionLabel}</div>
+            <div style={styles.portionText}>
+              Portion: {analysis.portionLabel}
+              {cacheMeta?.cachedAt ? (
+                <span>
+                  {' · '}
+                  {cacheMeta.cached ? 'Cached' : 'Analyzed'} {formatCacheTimestamp(cacheMeta.cachedAt)}
+                </span>
+              ) : null}
+            </div>
           </div>
 
           <div style={styles.headerActions}>
+            <a
+              href={buildGoogleSearchUrl(`${analysis.mealTitle} nutrition calories`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ ...styles.iconBtn, textDecoration: 'none' }}
+              title="Verify nutrition info on Google"
+            >
+              <ExternalLink size={14} />
+              <span>Google</span>
+            </a>
+            {cacheMeta?.cached && (
+              <button
+                type="button"
+                onClick={() => void runAnalysis(undefined, true)}
+                disabled={analyzing}
+                style={styles.iconBtn}
+                title="Bypass cache and run fresh AI analysis"
+              >
+                <RefreshCw size={14} />
+                <span>Refresh</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}

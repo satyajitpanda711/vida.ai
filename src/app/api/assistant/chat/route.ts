@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { connectDB } from '@/lib/mongodb';
 import { FoodLog } from '@/models/FoodLog';
 import { SavedFood } from '@/models/SavedFood';
+import { ChatMessage } from '@/models/ChatMessage';
 import { requireAuthUser } from '@/lib/auth';
 import { searchIFCTProducts } from '@/lib/ifct';
 import { retrieveNutritionKnowledge } from '@/lib/rag/retrieve';
@@ -12,6 +13,44 @@ import { handleApiError, jsonOk } from '@/lib/api-response';
 const ChatRequestSchema = z.object({
   question: z.string().trim().min(2).max(500),
 });
+
+export async function GET(req: NextRequest) {
+  try {
+    const user = await requireAuthUser(req);
+    await connectDB();
+
+    const rows = await ChatMessage.find({ userId: user._id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+
+    const messages = rows.reverse().map((m) => ({
+      _id: String(m._id),
+      role: m.role,
+      text: m.text,
+      recommendations: m.recommendations ?? [],
+      sources: m.sources ?? [],
+      retrievalMode: m.retrievalMode,
+      createdAt: m.createdAt,
+    }));
+
+    return jsonOk({ messages });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const user = await requireAuthUser(req);
+    await connectDB();
+
+    const result = await ChatMessage.deleteMany({ userId: user._id });
+    return jsonOk({ deletedCount: result.deletedCount });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -131,6 +170,24 @@ export async function POST(req: NextRequest) {
       ifctCandidates,
       knowledgeContext: rag.contextText || undefined,
     });
+
+    await ChatMessage.insertMany([
+      {
+        userId: user._id,
+        role: 'user',
+        text: parsed.question,
+        recommendations: [],
+        sources: [],
+      },
+      {
+        userId: user._id,
+        role: 'assistant',
+        text: reply.answer,
+        recommendations: reply.recommendations,
+        sources: rag.sources,
+        retrievalMode: rag.mode,
+      },
+    ]);
 
     return jsonOk({
       remainingBudget,

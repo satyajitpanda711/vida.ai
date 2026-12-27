@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { formatCacheTimestamp } from '@/lib/verify-links';
 import type { MealPlan, MessMenuExtract } from '@/lib/schemas';
 
 const PRESET_DIETS = [
@@ -60,6 +61,10 @@ export default function PlannerPage() {
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<MealPlan | null>(null);
   const [usedMessName, setUsedMessName] = useState<string | null>(null);
+  const [planCacheMeta, setPlanCacheMeta] = useState<{
+    cached: boolean;
+    cachedAt?: string;
+  } | null>(null);
   const [selectedDay, setSelectedDay] = useState(1);
   const [checkedGroceries, setCheckedGroceries] = useState<Record<string, boolean>>({});
   const [logToast, setLogToast] = useState<string | null>(null);
@@ -228,7 +233,12 @@ export default function PlannerPage() {
     setGenerating(true);
     setError(null);
 
-    const res = await apiFetch<{ plan: MealPlan; usedMessTemplate: string | null }>(
+    const res = await apiFetch<{
+      plan: MealPlan;
+      usedMessTemplate: string | null;
+      cached?: boolean;
+      cachedAt?: string;
+    }>(
       '/api/planner/generate',
       {
         method: 'POST',
@@ -254,6 +264,10 @@ export default function PlannerPage() {
 
     setPlan(res.data.plan);
     setUsedMessName(res.data.usedMessTemplate);
+    setPlanCacheMeta({
+      cached: Boolean(res.data.cached),
+      cachedAt: res.data.cachedAt,
+    });
     setSelectedDay(1);
     setCheckedGroceries({});
   }
@@ -736,6 +750,9 @@ export default function PlannerPage() {
                     <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       {plan.dailyTargetSummary}
                       {usedMessName ? ` · Adapted to Mess: ${usedMessName}` : ''}
+                      {planCacheMeta?.cachedAt
+                        ? ` · ${planCacheMeta.cached ? 'Cached' : 'Generated'} ${formatCacheTimestamp(planCacheMeta.cachedAt)}`
+                        : ''}
                     </p>
                   </div>
                   <button

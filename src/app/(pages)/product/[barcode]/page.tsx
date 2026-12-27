@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Droplet,
+  ExternalLink,
   Flame,
   Leaf,
   Plus,
@@ -19,6 +20,7 @@ import {
   Wheat,
   X,
 } from 'lucide-react';
+import { buildGoogleSearchUrl, formatCacheTimestamp } from '@/lib/verify-links';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
 import { classifyApiFailure } from '@/lib/api-error';
@@ -106,6 +108,10 @@ function ProductDetailContent() {
   // Ingredient AI Modal state
   const [selectedIngredient, setSelectedIngredient] = useState<string | null>(null);
   const [ingredientInsight, setIngredientInsight] = useState<IngredientInsight | null>(null);
+  const [ingredientCacheMeta, setIngredientCacheMeta] = useState<{
+    cached: boolean;
+    cachedAt?: string;
+  } | null>(null);
   const [loadingIngredient, setLoadingIngredient] = useState(false);
   const [ingredientError, setIngredientError] = useState<string | null>(null);
 
@@ -271,10 +277,15 @@ function ProductDetailContent() {
     if (!cleaned) return;
     setSelectedIngredient(cleaned);
     setIngredientInsight(null);
+    setIngredientCacheMeta(null);
     setIngredientError(null);
     setLoadingIngredient(true);
 
-    const res = await apiFetch<{ insight: IngredientInsight }>('/api/ingredients/explain', {
+    const res = await apiFetch<{
+      insight: IngredientInsight;
+      cached?: boolean;
+      cachedAt?: string;
+    }>('/api/ingredients/explain', {
       method: 'POST',
       body: JSON.stringify({
         ingredient: cleaned,
@@ -294,6 +305,10 @@ function ProductDetailContent() {
     }
 
     setIngredientInsight(res.data.insight);
+    setIngredientCacheMeta({
+      cached: Boolean(res.data.cached),
+      cachedAt: res.data.cachedAt,
+    });
   }
 
   const parsedIngredients = product?.ingredientsText
@@ -435,6 +450,18 @@ function ProductDetailContent() {
             </div>
 
             <div style={styles.headerActions}>
+              <a
+                href={buildGoogleSearchUrl(
+                  `${product.name}${product.brand ? ` ${product.brand}` : ''} nutrition ingredients`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ ...styles.printBtn, textDecoration: 'none' }}
+                title="Verify product on Google"
+              >
+                <ExternalLink size={15} />
+                <span>Google</span>
+              </a>
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -1034,6 +1061,9 @@ function ProductDetailContent() {
                     {ingredientInsight && (
                       <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         {ingredientInsight.category}
+                        {ingredientCacheMeta?.cachedAt
+                          ? ` · ${ingredientCacheMeta.cached ? 'Cached' : 'Analyzed'} ${formatCacheTimestamp(ingredientCacheMeta.cachedAt)}`
+                          : ''}
                       </span>
                     )}
                   </div>
@@ -1108,6 +1138,17 @@ function ProductDetailContent() {
                   </div>
                   <div style={styles.summaryCallout}>
                     <strong>Daily guidance:</strong> {ingredientInsight.dailyGuidance}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                    <a
+                      href={buildGoogleSearchUrl(`${selectedIngredient} food ingredient nutrition safety`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ ...styles.printBtn, textDecoration: 'none' }}
+                    >
+                      <ExternalLink size={14} />
+                      <span>Verify on Google</span>
+                    </a>
                   </div>
                 </div>
               ) : null}
