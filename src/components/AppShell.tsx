@@ -10,6 +10,7 @@ import {
   BookOpen,
   Bot,
   CalendarDays,
+  ChefHat,
   Home,
   LogIn,
   PanelLeftClose,
@@ -30,6 +31,7 @@ const PRIMARY_NAV_ITEMS = [
 ];
 
 const SECONDARY_NAV_ITEMS = [
+  { href: '/recipes', label: 'Recipes', icon: ChefHat },
   { href: '/planner', label: 'Meal Planner', icon: CalendarDays },
   { href: '/assistant', label: 'AI Companion', icon: Bot },
   { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
