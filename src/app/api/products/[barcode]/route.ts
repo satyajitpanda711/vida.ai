@@ -3,6 +3,11 @@ import { connectDB } from '@/lib/mongodb';
 import { Product } from '@/models/Product';
 import { fetchProductFromOFF } from '@/lib/openfoodfacts';
 import { fetchProductFromIFCT, isIFCTBarcode } from '@/lib/ifct';
+import {
+  fetchProductByBarcodeFromUSDA,
+  fetchProductFromUSDA,
+  isUsdaBarcode,
+} from '@/lib/usda';
 import { requireAuthUser } from '@/lib/auth';
 import { SubmitManualProductSchema } from '@/lib/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
@@ -31,9 +36,26 @@ export async function GET(
       Date.now() - new Date(product.fetchedAt).getTime() > CACHE_TTL_MS;
 
     if (isStale) {
-      const sourceData = isIFCTBarcode(cleanBarcode)
-        ? await fetchProductFromIFCT(cleanBarcode)
-        : await fetchProductFromOFF(cleanBarcode);
+      let resolvedSource: 'openfoodfacts' | 'ifct2017' | 'usda_fdc' = 'openfoodfacts';
+      let sourceData = null;
+
+      if (isIFCTBarcode(cleanBarcode)) {
+        resolvedSource = 'ifct2017';
+        sourceData = await fetchProductFromIFCT(cleanBarcode);
+      } else if (isUsdaBarcode(cleanBarcode)) {
+        resolvedSource = 'usda_fdc';
+        sourceData = await fetchProductFromUSDA(cleanBarcode);
+      } else {
+        sourceData = await fetchProductFromOFF(cleanBarcode);
+        if (!sourceData) {
+          const usdaFallback = await fetchProductByBarcodeFromUSDA(cleanBarcode);
+          if (usdaFallback) {
+            resolvedSource = 'usda_fdc';
+            sourceData = usdaFallback;
+          }
+        }
+      }
+
       if (!sourceData) {
         return jsonError(`Product with barcode "${cleanBarcode}" not found`, 404);
       }
@@ -43,6 +65,7 @@ export async function GET(
         {
           $set: {
             ...sourceData,
+            source: resolvedSource,
             fetchedAt: new Date(),
           },
         },

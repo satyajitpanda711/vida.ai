@@ -406,9 +406,11 @@ function ProductDetailContent() {
                     sourceLabel={
                       product.source === 'ifct2017'
                         ? 'IFCT 2017'
-                        : product.source === 'manual'
-                          ? 'User Submitted'
-                          : 'Open Food Facts'
+                        : product.source === 'usda_fdc'
+                          ? 'USDA FoodData Central'
+                          : product.source === 'manual'
+                            ? 'User Submitted'
+                            : 'Open Food Facts'
                     }
                   />
                 </div>

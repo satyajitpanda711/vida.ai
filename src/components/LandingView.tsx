@@ -1,7 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
+import {
+  AnimatePresence,
+  motion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'framer-motion';
 import {
   ArrowUpRight,
   BookOpen,
@@ -108,12 +115,44 @@ const WORKFLOW_CARDS = [
   },
 ];
 
+const APPLE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 export function LandingView() {
   const [activeTabId, setActiveTabId] = useState<(typeof SHOWCASE_TABS)[number]['id']>('ahead');
   const activeTab = SHOWCASE_TABS.find((t) => t.id === activeTabId) ?? SHOWCASE_TABS[0];
 
+  const mockupRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  const { scrollYProgress: mockupScroll } = useScroll({
+    target: mockupRef,
+    offset: ['start end', 'end start'],
+  });
+  const mockupScale = useTransform(mockupScroll, [0, 0.38, 0.85], [0.95, 1, 0.985]);
+  const mockupY = useTransform(mockupScroll, [0, 0.5, 1], [28, 0, -18]);
+  const heroImgScale = useTransform(mockupScroll, [0, 0.5, 1], [1.06, 1, 1.03]);
+
   return (
     <div style={styles.page}>
+      {/* Hairline Apple-style Scroll Progress Indicator */}
+      <motion.div
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 2,
+          background: '#66752A',
+          transformOrigin: '0% 50%',
+          scaleX: smoothProgress,
+          zIndex: 50,
+        }}
+      />
       {/* Sticky Minimal Top Navigation (Dia-inspired) */}
       <header style={styles.header}>
         <div style={styles.headerInner}>
@@ -152,33 +191,77 @@ export function LandingView() {
         {/* 1. Centered Editorial Hero + Large Product Showcase Window */}
         <section style={styles.heroSection}>
           <div style={styles.heroTextWrap}>
-            <div style={styles.eyebrow}>FOOD &amp; INGREDIENT INTELLIGENCE</div>
-            <h1 style={styles.heroTitle}>
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: APPLE_EASE }}
+              style={styles.eyebrow}
+            >
+              FOOD &amp; INGREDIENT INTELLIGENCE
+            </motion.div>
+            <motion.h1
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.06, ease: APPLE_EASE }}
+              style={styles.heroTitle}
+            >
               More than a calorie counter.{' '}
               <span style={{ color: '#6E6E6B', fontWeight: 300 }}>
                 Know what&apos;s inside your food.
               </span>
-            </h1>
-            <p style={styles.heroSub}>
+            </motion.h1>
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.14, ease: APPLE_EASE }}
+              style={styles.heroSub}
+            >
               Vida.ai pairs Open Food Facts, IFCT 2017 Indian food composition tables, and
               evidence-backed AI explanations so you can make better food decisions without
               complicated tracking.
-            </p>
+            </motion.p>
 
-            <div style={styles.heroCtas}>
-              <Link href="/onboarding" style={styles.primaryBtn}>
-                <span>Get Started Free</span>
-                <ArrowUpRight size={16} />
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.22, ease: APPLE_EASE }}
+              style={styles.heroCtas}
+            >
+              <Link href="/onboarding">
+                <motion.span
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={styles.primaryBtn}
+                >
+                  <span>Get Started Free</span>
+                  <ArrowUpRight size={16} />
+                </motion.span>
               </Link>
-              <Link href="/scan" style={styles.secondaryBtn}>
-                <ScanBarcode size={16} />
-                <span>Analyze a Meal</span>
+              <Link href="/scan">
+                <motion.span
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={styles.secondaryBtn}
+                >
+                  <ScanBarcode size={16} />
+                  <span>Analyze a Meal</span>
+                </motion.span>
               </Link>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Large Centered Product Window Mockup (Dia-style showcase frame) */}
-          <div style={styles.mockupOuter}>
+          {/* Large Centered Product Window Mockup with Scroll Parallax & Scale */}
+          <motion.div
+            ref={mockupRef}
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.75, delay: 0.28, ease: APPLE_EASE }}
+            style={{
+              ...styles.mockupOuter,
+              scale: mockupScale,
+              y: mockupY,
+            }}
+          >
             <div style={styles.mockupTopBar}>
               <div style={styles.mockupWindowDots}>
                 <span style={styles.windowDot} />
@@ -196,12 +279,11 @@ export function LandingView() {
 
             <div style={styles.mockupBody}>
               {/* Left: Immersive Food Photography */}
-              <div style={styles.mockupPhotoCol}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+              <div style={{ ...styles.mockupPhotoCol, overflow: 'hidden' }}>
+                <motion.img
                   src="/images/hero_indian_meal.jpg"
                   alt="Indian meal bowl analyzed by Vida.ai"
-                  style={styles.mockupImg}
+                  style={{ ...styles.mockupImg, scale: heroImgScale }}
                 />
                 <div style={styles.mockupPhotoCaption}>
                   <span style={styles.provenanceBadge}>AI ESTIMATED · EDITABLE</span>
@@ -265,11 +347,18 @@ export function LandingView() {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* 2. Interactive Tabbed Intelligence Showcase (Dia "reads between the tabs" pattern) */}
-        <section id="intelligence" style={styles.showcaseSection}>
+        <motion.section
+          id="intelligence"
+          initial={{ opacity: 0, y: 28 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.18 }}
+          transition={{ duration: 0.65, ease: APPLE_EASE }}
+          style={styles.showcaseSection}
+        >
           <div style={styles.sectionHeader}>
             <div style={styles.eyebrow}>VIDA READS BETWEEN THE INGREDIENTS</div>
             <h2 style={styles.sectionTitle}>
@@ -326,35 +415,53 @@ export function LandingView() {
 
             {/* Right: Active Preview Panel */}
             <div style={styles.showcasePreview}>
-              <div style={styles.showcaseImgWrap}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={activeTab.image}
-                  alt={activeTab.previewTitle}
-                  style={styles.showcaseImg}
-                />
-              </div>
-              <div style={styles.showcaseContent}>
-                <span style={styles.oliveBadge}>{activeTab.badge}</span>
-                <h3 style={styles.previewHeading}>{activeTab.previewTitle}</h3>
-                <div className="font-mono-tabular" style={styles.previewMeta}>
-                  {activeTab.previewMeta}
-                </div>
-                <ul style={styles.bulletList}>
-                  {activeTab.bullets.map((b) => (
-                    <li key={b} style={styles.bulletItem}>
-                      <Check size={14} color="#283D16" style={{ flexShrink: 0, marginTop: 3 }} />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeTab.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.28, ease: APPLE_EASE }}
+                  style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+                >
+                  <div style={styles.showcaseImgWrap}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activeTab.image}
+                      alt={activeTab.previewTitle}
+                      style={styles.showcaseImg}
+                    />
+                  </div>
+                  <div style={styles.showcaseContent}>
+                    <span style={styles.oliveBadge}>{activeTab.badge}</span>
+                    <h3 style={styles.previewHeading}>{activeTab.previewTitle}</h3>
+                    <div className="font-mono-tabular" style={styles.previewMeta}>
+                      {activeTab.previewMeta}
+                    </div>
+                    <ul style={styles.bulletList}>
+                      {activeTab.bullets.map((b) => (
+                        <li key={b} style={styles.bulletItem}>
+                          <Check size={14} color="#283D16" style={{ flexShrink: 0, marginTop: 3 }} />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* 3. Built for How You Actually Eat (6-card Workflow Grid) */}
-        <section id="workflows" style={styles.workflowsSection}>
+        <motion.section
+          id="workflows"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.6, ease: APPLE_EASE }}
+          style={styles.workflowsSection}
+        >
           <div style={styles.sectionHeader}>
             <div style={styles.eyebrow}>BUILT FOR HOW YOU ACTUALLY EAT</div>
             <h2 style={styles.sectionTitle}>
@@ -363,10 +470,18 @@ export function LandingView() {
           </div>
 
           <div style={styles.cardsGrid}>
-            {WORKFLOW_CARDS.map((card) => {
+            {WORKFLOW_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
-                <div key={card.title} style={styles.workflowCard}>
+                <motion.div
+                  key={card.title}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.5, delay: idx * 0.05, ease: APPLE_EASE }}
+                  whileHover={{ y: -3 }}
+                  style={styles.workflowCard}
+                >
                   <div style={styles.workflowIcon}>
                     <Icon size={18} color="#111111" strokeWidth={1.75} />
                   </div>
@@ -376,14 +491,21 @@ export function LandingView() {
                     <span>{card.cta}</span>
                     <ArrowUpRight size={14} />
                   </Link>
-                </div>
+                </motion.div>
               );
             })}
           </div>
-        </section>
+        </motion.section>
 
         {/* 4. Privacy & Data Integrity Band (Dia "Privacy first with you in control") */}
-        <section id="privacy" style={styles.privacySection}>
+        <motion.section
+          id="privacy"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.18 }}
+          transition={{ duration: 0.65, ease: APPLE_EASE }}
+          style={styles.privacySection}
+        >
           <div style={styles.privacyHeader}>
             <div style={{ ...styles.eyebrow, color: '#B7BD45' }}>
               PRIVACY &amp; SCIENTIFIC TRANSPARENCY
@@ -423,10 +545,16 @@ export function LandingView() {
               </p>
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* 5. Final CTA Band (Dia "Ready for a better day?") */}
-        <section style={styles.finalCtaSection}>
+        <motion.section
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.65, ease: APPLE_EASE }}
+          style={styles.finalCtaSection}
+        >
           <div style={styles.bowlTrio}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/bowl_berry_oats.jpg" alt="Berry oats bowl" style={styles.trioImg} />
@@ -459,7 +587,7 @@ export function LandingView() {
               <span>Analyze a Meal Now</span>
             </Link>
           </div>
-        </section>
+        </motion.section>
       </main>
 
       {/* 6. Editorial 4-Column Footer */}

@@ -362,6 +362,15 @@ export async function analyzeFoodWithGroq(input: {
   goal?: 'lose' | 'gain' | 'eat_healthier' | 'maintain';
   ocrText?: string;
   ragContext?: string;
+  cookedReferences?: Array<{
+    name: string;
+    servingLabel: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    fiber: number;
+  }>;
 }): Promise<FoodAnalysis> {
   const systemPrompt = `You are VIDA AI, a practical, supportive nutritionist specializing in Indian everyday meals, packaged foods, and fitness nutrition.
 Analyze the user's food or meal description (and optional OCR label text).

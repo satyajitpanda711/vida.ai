@@ -19,7 +19,7 @@ export interface IProduct extends Document {
   name: string;
   brand: string;
   imageUrl: string | null;
-  source?: 'openfoodfacts' | 'ifct2017' | 'manual';
+  source?: 'openfoodfacts' | 'ifct2017' | 'usda_fdc' | 'manual';
   categories: string[];
   categoryTags: string[];
   ingredientsText: string;
@@ -78,7 +78,7 @@ const ProductSchema = new Schema<IProduct>(
     imageUrl: { type: String, default: null },
     source: {
       type: String,
-      enum: ['openfoodfacts', 'ifct2017', 'manual'],
+      enum: ['openfoodfacts', 'ifct2017', 'usda_fdc', 'manual'],
       default: 'openfoodfacts',
     },
     categories: { type: [String], default: [] },

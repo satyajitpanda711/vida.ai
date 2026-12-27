@@ -6,6 +6,7 @@ import {
   type ProductSearchItem,
 } from '@/lib/openfoodfacts';
 import { searchIFCTProducts } from '@/lib/ifct';
+import { searchFoodsFromUSDA } from '@/lib/usda';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api-response';
 
 export async function GET(req: NextRequest) {
@@ -26,9 +27,10 @@ export async function GET(req: NextRequest) {
       .limit(6)
       .lean();
 
-    const [ifctMatches, offMatches] = await Promise.all([
+    const [ifctMatches, offMatches, usdaMatches] = await Promise.all([
       searchIFCTProducts(q, 6).catch(() => [] as ProductSearchItem[]),
       searchProductsByNameFromOFF(q, 10).catch(() => [] as ProductSearchItem[]),
+      searchFoodsFromUSDA(q, 5).catch(() => [] as ProductSearchItem[]),
     ]);
 
     const seen = new Set<string>();
@@ -55,6 +57,12 @@ export async function GET(req: NextRequest) {
     }
 
     for (const item of offMatches) {
+      if (seen.has(item.barcode)) continue;
+      seen.add(item.barcode);
+      results.push(item);
+    }
+
+    for (const item of usdaMatches) {
       if (seen.has(item.barcode)) continue;
       seen.add(item.barcode);
       results.push(item);

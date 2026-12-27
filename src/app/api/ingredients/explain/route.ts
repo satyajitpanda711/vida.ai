@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuthUser } from '@/lib/auth';
 import { explainIngredientWithGroq } from '@/lib/groq';
 import { retrieveNutritionKnowledge } from '@/lib/rag/retrieve';
+import { fetchPubChemIngredientSummary } from '@/lib/pubchem';
 import { handleApiError, jsonOk } from '@/lib/api-response';
 
 const ExplainIngredientRequestSchema = z.object({
@@ -20,38 +21,62 @@ export async function POST(req: NextRequest) {
     const ragQuery = [parsed.ingredient, parsed.productName]
       .filter(Boolean)
       .join(' ');
-    const rag = await retrieveNutritionKnowledge({
-      query: ragQuery,
-      topK: 4,
-      maxContextChars: 1400,
-    });
+
+    const [rag, pubchem] = await Promise.all([
+      retrieveNutritionKnowledge({
+        query: ragQuery,
+        topK: 4,
+        maxContextChars: 1400,
+      }),
+      fetchPubChemIngredientSummary(parsed.ingredient),
+    ]);
+
+    const pubchemNote = pubchem
+      ? `[Source: PubChem (NIH) | CID ${pubchem.cid}${pubchem.molecularFormula ? ` | Formula: ${pubchem.molecularFormula}` : ''}]\n${pubchem.description || `Identified chemical compound in PubChem (CID ${pubchem.cid}).`}`
+      : '';
+
+    const combinedContext = [rag.contextText, pubchemNote].filter(Boolean).join('\n\n');
 
     const insight = await explainIngredientWithGroq({
       ingredient: parsed.ingredient,
       productName: parsed.productName,
       ingredientsText: parsed.ingredientsText,
-      ragContext: rag.contextText || undefined,
+      ragContext: combinedContext || undefined,
     });
 
-    // Attach only verified retrieved sources (never model-invented citations)
-    const supportingSources = rag.sources.map((s) => ({
-      title: s.title,
-      sourceName: s.sourceName,
-      evidenceTier: s.evidenceTier,
-      ...(s.sourceUrl ? { sourceUrl: s.sourceUrl } : {}),
-    }));
+    const supportingSources = [
+      ...rag.sources.map((s) => ({
+        title: s.title,
+        sourceName: s.sourceName,
+        evidenceTier: s.evidenceTier,
+        ...(s.sourceUrl ? { sourceUrl: s.sourceUrl } : {}),
+      })),
+      ...(pubchem
+        ? [
+            {
+              title: `${pubchem.name} (CID ${pubchem.cid})`,
+              sourceName: 'PubChem (NIH)',
+              evidenceTier: 'tier_2_peer_reviewed',
+              sourceUrl: pubchem.sourceUrl,
+            },
+          ]
+        : []),
+    ];
 
     return jsonOk({
       insight: {
         ...insight,
         supportingSources,
         evidenceConfidence:
-          rag.sources.length === 0 ? 'limited' : insight.evidenceConfidence ?? 'moderate',
+          supportingSources.length === 0
+            ? 'limited'
+            : insight.evidenceConfidence ?? 'moderate',
       },
       rag: {
         mode: rag.mode,
         sources: rag.sources,
       },
+      pubchem,
     });
   } catch (error) {
     return handleApiError(error);
