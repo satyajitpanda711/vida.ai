@@ -62,16 +62,16 @@ export default function ProfilePage() {
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [name, setName] = useState('');
-  const [dailyCalorieGoal, setDailyCalorieGoal] = useState(2000);
-  const [protein, setProtein] = useState(120);
-  const [carbs, setCarbs] = useState(225);
-  const [fat, setFat] = useState(65);
+  const [dailyCalorieGoal, setDailyCalorieGoal] = useState('');
+  const [protein, setProtein] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [fat, setFat] = useState('');
   const [dietaryPreferences, setDietaryPreferences] = useState<string[]>([]);
-  const [dailyWaterGoalMl, setDailyWaterGoalMl] = useState(2500);
-  const [age, setAge] = useState(25);
+  const [dailyWaterGoalMl, setDailyWaterGoalMl] = useState('');
+  const [age, setAge] = useState('');
   const [gender, setGender] = useState<'male' | 'female'>('male');
-  const [heightCm, setHeightCm] = useState(173);
-  const [weightKg, setWeightKg] = useState(72);
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [activityLevel, setActivityLevel] = useState<
     'sedentary' | 'light' | 'moderate' | 'active'
   >('moderate');
@@ -90,18 +90,18 @@ export default function ProfilePage() {
   useEffect(() => {
     if (user) {
       setName(user.name);
-      setDailyCalorieGoal(user.dailyCalorieGoal);
-      setProtein(user.macroGoals.protein);
-      setCarbs(user.macroGoals.carbs);
-      setFat(user.macroGoals.fat);
+      setDailyCalorieGoal(String(user.dailyCalorieGoal ?? ''));
+      setProtein(String(user.macroGoals.protein ?? ''));
+      setCarbs(String(user.macroGoals.carbs ?? ''));
+      setFat(String(user.macroGoals.fat ?? ''));
       setDietaryPreferences(user.dietaryPreferences || []);
-      setDailyWaterGoalMl(user.dailyWaterGoalMl ?? 2500);
+      setDailyWaterGoalMl(user.dailyWaterGoalMl ? String(user.dailyWaterGoalMl) : '');
       if (user.livingSetup) setLivingSetup(user.livingSetup);
       if (user.biometrics) {
-        if (user.biometrics.age) setAge(user.biometrics.age);
+        if (user.biometrics.age) setAge(String(user.biometrics.age));
         if (user.biometrics.gender) setGender(user.biometrics.gender);
-        if (user.biometrics.heightCm) setHeightCm(user.biometrics.heightCm);
-        if (user.biometrics.weightKg) setWeightKg(user.biometrics.weightKg);
+        if (user.biometrics.heightCm) setHeightCm(String(user.biometrics.heightCm));
+        if (user.biometrics.weightKg) setWeightKg(String(user.biometrics.weightKg));
         if (user.biometrics.activityLevel) setActivityLevel(user.biometrics.activityLevel);
         if (user.biometrics.fitnessGoal) setFitnessGoal(user.biometrics.fitnessGoal);
       }
@@ -123,7 +123,14 @@ export default function ProfilePage() {
   }
 
   function calculateAndApplyTDEE() {
-    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161);
+    const a = Number(age);
+    const h = Number(heightCm);
+    const w = Number(weightKg);
+    if (!Number.isFinite(a) || a < 12 || !Number.isFinite(h) || h < 100 || !Number.isFinite(w) || w < 25) {
+      showToast('Enter your age, height (cm), and weight (kg) first.', 'error');
+      return;
+    }
+    const bmr = 10 * w + 6.25 * h - 5 * a + (gender === 'male' ? 5 : -161);
     const mult =
       activityLevel === 'sedentary'
         ? 1.2
@@ -135,17 +142,17 @@ export default function ProfilePage() {
     const tdee = bmr * mult;
     const delta = fitnessGoal === 'lose' ? -450 : fitnessGoal === 'gain' ? 300 : 0;
     const targetCalories = Math.max(Math.round(tdee + delta), 1200);
-    const targetProtein = Math.round(weightKg * 1.8);
+    const targetProtein = Math.round(w * 1.8);
     const targetFat = Math.round((targetCalories * 0.25) / 9);
     const targetCarbs = Math.max(
       Math.round((targetCalories - targetProtein * 4 - targetFat * 9) / 4),
       50
     );
 
-    setDailyCalorieGoal(targetCalories);
-    setProtein(targetProtein);
-    setFat(targetFat);
-    setCarbs(targetCarbs);
+    setDailyCalorieGoal(String(targetCalories));
+    setProtein(String(targetProtein));
+    setFat(String(targetFat));
+    setCarbs(String(targetCarbs));
     const msg = `Calculated ${targetCalories} kcal/day (${targetProtein}g P · ${targetCarbs}g C · ${targetFat}g F). Click Save Changes to persist.`;
     setMessage(msg);
     showToast(msg, 'info');
@@ -157,20 +164,31 @@ export default function ProfilePage() {
     setMessage(null);
     setError(null);
 
+    const numCalories = Number(dailyCalorieGoal);
+    const numProtein = Number(protein);
+    const numCarbs = Number(carbs);
+    const numFat = Number(fat);
+    const numWater = Number(dailyWaterGoalMl);
+    const numAge = Number(age);
+    const numHeight = Number(heightCm);
+    const numWeight = Number(weightKg);
+
     const res = await apiFetch<{ user: UserProfile }>('/api/auth/me', {
       method: 'PATCH',
       body: JSON.stringify({
         name,
-        dailyCalorieGoal,
-        macroGoals: { protein, carbs, fat },
+        ...(Number.isFinite(numCalories) && numCalories > 0 ? { dailyCalorieGoal: numCalories } : {}),
+        ...(Number.isFinite(numProtein) && Number.isFinite(numCarbs) && Number.isFinite(numFat)
+          ? { macroGoals: { protein: numProtein, carbs: numCarbs, fat: numFat } }
+          : {}),
         dietaryPreferences,
-        dailyWaterGoalMl,
+        ...(Number.isFinite(numWater) && numWater > 0 ? { dailyWaterGoalMl: numWater } : {}),
         livingSetup,
         biometrics: {
-          age,
+          ...(Number.isFinite(numAge) && numAge > 0 ? { age: numAge } : {}),
           gender,
-          heightCm,
-          weightKg,
+          ...(Number.isFinite(numHeight) && numHeight > 0 ? { heightCm: numHeight } : {}),
+          ...(Number.isFinite(numWeight) && numWeight > 0 ? { weightKg: numWeight } : {}),
           activityLevel,
           fitnessGoal,
         },
@@ -196,16 +214,29 @@ export default function ProfilePage() {
     router.push('/login');
   }
 
+  const numAge = Number(age) || 0;
+  const numHeightCm = Number(heightCm) || 0;
+  const numWeightKg = Number(weightKg) || 0;
   const effectiveWeightKg =
     weightHistory.length > 0
       ? weightHistory[weightHistory.length - 1].weightKg
-      : weightKg;
-  const heightMeters = Math.round((Math.max(heightCm, 100) / 100) * 100) / 100;
-  const bmiRaw = effectiveWeightKg / Math.pow(Math.max(heightCm, 100) / 100, 2);
+      : numWeightKg;
+  const heightMeters =
+    numHeightCm > 0 ? Math.round((numHeightCm / 100) * 100) / 100 : 0;
+  const bmiRaw =
+    heightMeters > 0 && effectiveWeightKg > 0
+      ? effectiveWeightKg / Math.pow(numHeightCm / 100, 2)
+      : 0;
   const bmi = Math.round(bmiRaw * 10) / 10;
-  const bmrPreview = Math.round(
-    10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161)
-  );
+  const bmrPreview =
+    numWeightKg > 0 && numHeightCm > 0 && numAge > 0
+      ? Math.round(
+          10 * numWeightKg +
+            6.25 * numHeightCm -
+            5 * numAge +
+            (gender === 'male' ? 5 : -161)
+        )
+      : 0;
   const activityMultiplier =
     activityLevel === 'sedentary'
       ? 1.2
@@ -724,7 +755,7 @@ export default function ProfilePage() {
                     min={12}
                     max={110}
                     value={age}
-                    onChange={(e) => setAge(Number(e.target.value))}
+                    onChange={(e) => setAge(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -746,7 +777,7 @@ export default function ProfilePage() {
                     min={100}
                     max={250}
                     value={heightCm}
-                    onChange={(e) => setHeightCm(Number(e.target.value))}
+                    onChange={(e) => setHeightCm(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -757,7 +788,7 @@ export default function ProfilePage() {
                     min={25}
                     max={300}
                     value={weightKg}
-                    onChange={(e) => setWeightKg(Number(e.target.value))}
+                    onChange={(e) => setWeightKg(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -836,7 +867,7 @@ export default function ProfilePage() {
                   TDEE = {bmrPreview} × {activityMultiplier} ({activityLevel}) = <strong>{tdeePreview} kcal</strong> · Goal ({goalDelta >= 0 ? `+${goalDelta}` : goalDelta}) = <strong>{Math.max(tdeePreview + goalDelta, 1200)} kcal</strong>
                 </div>
                 <div style={styles.formulaNote}>
-                  Macros: Protein = 1.8g × weight ({Math.round(weightKg * 1.8)}g), Fat = 25% of calories, Carbs = remaining calories (min 50g).
+                  Macros: Protein = 1.8g × weight ({Math.round(numWeightKg * 1.8)}g), Fat = 25% of calories, Carbs = remaining calories (min 50g).
                 </div>
               </div>
 
@@ -849,7 +880,7 @@ export default function ProfilePage() {
                     min={800}
                     max={10000}
                     value={dailyCalorieGoal}
-                    onChange={(e) => setDailyCalorieGoal(Number(e.target.value))}
+                    onChange={(e) => setDailyCalorieGoal(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -859,7 +890,7 @@ export default function ProfilePage() {
                     type="number"
                     min={0}
                     value={protein}
-                    onChange={(e) => setProtein(Number(e.target.value))}
+                    onChange={(e) => setProtein(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -869,7 +900,7 @@ export default function ProfilePage() {
                     type="number"
                     min={0}
                     value={carbs}
-                    onChange={(e) => setCarbs(Number(e.target.value))}
+                    onChange={(e) => setCarbs(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -879,7 +910,7 @@ export default function ProfilePage() {
                     type="number"
                     min={0}
                     value={fat}
-                    onChange={(e) => setFat(Number(e.target.value))}
+                    onChange={(e) => setFat(e.target.value)}
                   />
                 </label>
                 <label style={styles.label}>
@@ -891,7 +922,7 @@ export default function ProfilePage() {
                     max={10000}
                     step={250}
                     value={dailyWaterGoalMl}
-                    onChange={(e) => setDailyWaterGoalMl(Number(e.target.value))}
+                    onChange={(e) => setDailyWaterGoalMl(e.target.value)}
                   />
                 </label>
               </div>

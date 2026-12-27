@@ -42,11 +42,11 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Biometrics & Fitness profile
-  const [age, setAge] = useState(24);
+  // Biometrics & Fitness profile (no hardcoded defaults; user enters their own values)
+  const [age, setAge] = useState('');
   const [gender, setGender] = useState<'male' | 'female'>('male');
-  const [heightCm, setHeightCm] = useState(173);
-  const [weightKg, setWeightKg] = useState(72);
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [activityLevel, setActivityLevel] = useState<
     'sedentary' | 'light' | 'moderate' | 'active'
   >('moderate');
@@ -67,9 +67,9 @@ export default function RegisterPage() {
         if (!raw) return;
         const parsed = JSON.parse(raw) as OnboardingDraft;
         setOnboardingDraft(parsed);
-        if (parsed.age) setAge(parsed.age);
-        if (parsed.heightCm) setHeightCm(parsed.heightCm);
-        if (parsed.weightKg) setWeightKg(parsed.weightKg);
+        if (parsed.age) setAge(String(parsed.age));
+        if (parsed.heightCm) setHeightCm(String(parsed.heightCm));
+        if (parsed.weightKg) setWeightKg(String(parsed.weightKg));
         if (parsed.activityLevel) setActivityLevel(parsed.activityLevel);
         if (parsed.livingSetup) setLivingSetup(parsed.livingSetup);
         setFitnessGoal(
@@ -86,7 +86,13 @@ export default function RegisterPage() {
   }, []);
 
   const recommendedTargets = useMemo(() => {
-    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'male' ? 5 : -161);
+    const a = Number(age);
+    const h = Number(heightCm);
+    const w = Number(weightKg);
+    if (!Number.isFinite(a) || a < 12 || !Number.isFinite(h) || h < 100 || !Number.isFinite(w) || w < 25) {
+      return null;
+    }
+    const bmr = 10 * w + 6.25 * h - 5 * a + (gender === 'male' ? 5 : -161);
     const mult =
       activityLevel === 'sedentary'
         ? 1.2
@@ -98,7 +104,7 @@ export default function RegisterPage() {
     const tdee = bmr * mult;
     const delta = fitnessGoal === 'lose' ? -450 : fitnessGoal === 'gain' ? 300 : 0;
     const calories = Math.max(Math.round(tdee + delta), 1200);
-    const protein = Math.round(weightKg * 1.8);
+    const protein = Math.round(w * 1.8);
     const fat = Math.round((calories * 0.25) / 9);
     const carbs = Math.max(Math.round((calories - protein * 4 - fat * 9) / 4), 50);
     return { calories, protein, carbs, fat };
@@ -112,6 +118,10 @@ export default function RegisterPage() {
 
   async function submitRegistration() {
     setError(null);
+    if (!recommendedTargets) {
+      setError('Please enter valid age, height (cm), and weight (kg).');
+      return;
+    }
     setSubmitting(true);
 
     const res = await apiFetch('/api/auth/register', {
@@ -129,10 +139,10 @@ export default function RegisterPage() {
         dietaryPreferences,
         livingSetup,
         biometrics: {
-          age,
+          age: Number(age),
           gender,
-          heightCm,
-          weightKg,
+          heightCm: Number(heightCm),
+          weightKg: Number(weightKg),
           activityLevel,
           fitnessGoal,
         },
@@ -307,8 +317,10 @@ export default function RegisterPage() {
                     type="number"
                     min={100}
                     max={250}
+                    required
+                    placeholder="e.g. 173"
                     value={heightCm}
-                    onChange={(e) => setHeightCm(Number(e.target.value))}
+                    onChange={(e) => setHeightCm(e.target.value)}
                     style={styles.input}
                   />
                 </div>
@@ -322,8 +334,10 @@ export default function RegisterPage() {
                     min={25}
                     max={300}
                     step="0.5"
+                    required
+                    placeholder="e.g. 72"
                     value={weightKg}
-                    onChange={(e) => setWeightKg(Number(e.target.value))}
+                    onChange={(e) => setWeightKg(e.target.value)}
                     style={styles.input}
                   />
                 </div>
@@ -338,8 +352,10 @@ export default function RegisterPage() {
                     type="number"
                     min={12}
                     max={110}
+                    required
+                    placeholder="e.g. 24"
                     value={age}
-                    onChange={(e) => setAge(Number(e.target.value))}
+                    onChange={(e) => setAge(e.target.value)}
                     style={styles.input}
                   />
                 </div>
@@ -414,21 +430,27 @@ export default function RegisterPage() {
                 <Dumbbell size={15} color="#1E462B" />
                 <span>Your Daily Targets</span>
               </div>
-              <div style={styles.previewValues}>
-                <span>
-                  <Flame size={13} color="#EA580C" />{' '}
-                  <strong>{recommendedTargets.calories}</strong> kcal
-                </span>
-                <span>
-                  <strong>{recommendedTargets.protein}g</strong> Protein
-                </span>
-                <span>
-                  <strong>{recommendedTargets.carbs}g</strong> Carbs
-                </span>
-                <span>
-                  <strong>{recommendedTargets.fat}g</strong> Fat
-                </span>
-              </div>
+              {recommendedTargets ? (
+                <div style={styles.previewValues}>
+                  <span>
+                    <Flame size={13} color="#EA580C" />{' '}
+                    <strong>{recommendedTargets.calories}</strong> kcal
+                  </span>
+                  <span>
+                    <strong>{recommendedTargets.protein}g</strong> Protein
+                  </span>
+                  <span>
+                    <strong>{recommendedTargets.carbs}g</strong> Carbs
+                  </span>
+                  <span>
+                    <strong>{recommendedTargets.fat}g</strong> Fat
+                  </span>
+                </div>
+              ) : (
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  Enter your age, height, and weight above to calculate personalized daily targets.
+                </div>
+              )}
             </div>
 
             <div>

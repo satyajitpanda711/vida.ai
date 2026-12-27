@@ -1,111 +1,139 @@
-# VIDA AI
+<div align="center">
 
-**Know what you eat. Understand what it does.**
+# Vida.ai
 
-VIDA AI is a full-stack nutrition intelligence platform built with Next.js, TypeScript, MongoDB, Groq, and local multilingual embeddings. It helps users scan packaged foods, understand ingredients and deterministic health scores, discover healthier alternatives, plan meals around real constraints (including **Hostel Mess Mode**), and track daily nutrition with immutable meal snapshots.
+**Know what is inside your food.**
+
+An evidence-backed **Food & Ingredient Intelligence Platform**, **Recipe Macro Extractor**, **Goal-Based Meal Planner**, and **Nutrition Journal** built for real-world diets—spanning packaged barcodes, 542 Indian whole foods, cooked Indian recipes, and Hostel / PG Mess Menus.
+
+![Next.js](https://img.shields.io/badge/Next.js-16.5.1-111111?style=flat-square&logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-AI%20%2B%20Whisper-F55036?style=flat-square)
+![RAG](https://img.shields.io/badge/RAG-multilingual--e5--small-66752A?style=flat-square)
+
+</div>
 
 ---
 
-## Key Features
+## Why Vida.ai?
 
-- **Barcode & Food Search (`/scan`, `/product/[barcode]`, `/compare`)**
-  - Camera barcode scanning (`html5-qrcode`) and real-time search across **Open Food Facts** and **IFCT 2017** (Indian Food Composition Tables).
-  - Deterministic nutrition scoring paired with Groq-powered structured JSON analysis (validated with Zod), interactive ingredient deep-dive modals, and side-by-side product comparison.
-  - **Healthier Alternatives:** Deterministic category and nutritional filtering before AI ranking so recommendations stay grounded in real database products.
+Most calorie trackers either rely on unverified crowdsourced entries or invent nutrition numbers with an LLM. **Vida.ai** separates **facts** from **explanations**:
 
-- **AI Nutrition Companion with RAG (`/assistant`)**
-  - Conversational nutrition assistant grounded in user food logs, goals, and a **MongoDB Vector Search** knowledge base (`nutrition_knowledge`).
-  - Local multilingual embeddings (`Xenova/multilingual-e5-small`, 384 dimensions via `@huggingface/transformers`) + LangChain text splitting (`@langchain/textsplitters`), hybrid vector + keyword reranking, and source citations.
-  - Automatically falls back to local cosine similarity when running against local MongoDB.
+1. **Nutrition Databases First:** Grounds foods in **Open Food Facts**, **USDA FoodData Central**, **IFCT 2017** (542 Indian raw foods), **INDB** (cooked Indian dishes), and **PubChem** (ingredient chemistry).
+2. **Deterministic Scoring:** Computes auditable `1–100` health scores (`src/lib/scoring.ts`) from Nutri-Score, NOVA processing group, and WHO/NHS thresholds—never AI-invented scores.
+3. **RAG-Grounded Explanations:** Retrieves peer-reviewed & guideline nutrition knowledge (`ICMR-NIN`, `WHO`, `FSSAI`, `NOVA`) with evidence-tier ranking before Groq explains the result.
+4. **Full Transparency:** Clearly labels `verified_db`, `ocr_extracted`, `ai_estimated`, and `user_entered` data, shows `cachedAt` timestamps, and provides **Verify on Google** links so users never have to take numbers on blind faith.
 
-- **Daily Food Journal, Staples & OCR (`/tracker`)**
-  - Meal logging with immutable `nutrientSnapshot` records so historical logs never shift when product data updates.
-  - AI meal macro estimation with transparent assumptions, nutrition label OCR (`tesseract.js`), one-tap **Usual Foods (Staples)** and **Saved Combos**, water intake, weight tracking, and streak analytics.
+---
 
-- **Goal-Based Meal Planner & Hostel Mess Mode (`/planner`)**
-  - Strict separation between **Planned** meals and **Consumed** food journal entries.
-  - Upload weekly hostel/PG mess menus (`PDF`, `XLSX`, `CSV`) parsed via `pdf-parse` and `xlsx`, generate target-aware meal plans, regenerate individual meals, and get budget-friendly protein add-on suggestions.
+## Architecture Overview
 
-- **Reports & Analytics (`/reports`)**
-  - Daily, weekly, and monthly calorie intake vs. goal trends, macronutrient distribution, adherence tracking, and AI-generated insights.
+```mermaid
+flowchart LR
+    U["User Input (Photo / Barcode / URL / Text)"] --> R{"Route & Cache Check (AICache)"}
+    R -->|Cache Hit| C["Return Cached JSON + cachedAt"]
+    R -->|Cache Miss| D["Deterministic Databases (OFF / USDA / IFCT 2017 / INDB / PubChem)"]
+    D --> S["Deterministic Scoring (scoring.ts)"]
+    D --> V["Hybrid RAG Retrieval (multilingual-e5-small + MongoDB)"]
+    S --> G["Groq LLM (Zod-validated JSON)"]
+    V --> G
+    G --> W["Save to AICache + Return Response"]
+```
 
-- **Authentication & Profile (`/login`, `/register`, `/profile`)**
-  - JWT access tokens + rotating refresh tokens stored in HTTP-only cookies (`jose` + `bcryptjs`), with BMR/TDEE goal calculation and dietary/living preferences.
+---
 
-- **API Testing Workbench (`/api-workbench`)**
-  - Built-in interactive API console and response inspector.
+## Core Features
+
+### 1. Multi-Modal Food & Barcode Intelligence (`/scan`, `/scan/results`, `/product/[barcode]`, `/compare`)
+- **4 Analysis Modes:** Food photo upload, camera barcode scanner (`html5-qrcode`), Nutrition Facts label OCR (`tesseract.js`), and natural-language meal descriptions.
+- **Auditable Health Score:** Deterministic `1–100` score breakdown with dietary conflict alerts (*Vegan*, *Vegetarian*, *Gluten-Free*, *Dairy-Free*, *Low Sugar*, *Keto*).
+- **Ingredient Deep-Dive Modal:** Click any ingredient to inspect its role, health impact, and biochemical context powered by **RAG + PubChem**.
+- **2-Stage Healthier Alternatives & Comparison:** Deterministically filters category peers for better macros before AI ranking, plus side-by-side comparison on `/compare`.
+- **Graceful Failure & Recovery:** Dedicated fallback states for missing barcodes, partial OCR extraction, network errors, and manual nutrition entry.
+
+### 2. Recipe Intelligence (`/recipes`)
+- **Import Anywhere:** Paste a **YouTube link** (auto-extracts full video description + thumbnail), **Instagram caption / recipe text**, or **recipe screenshot** (OCR).
+- **Diet Plan vs. Single Meal Detection:** Automatically flags full-day diet plans vs. single dishes so combined macros aren't mistaken for one meal.
+- **Grounded Ingredient Macros:** Normalizes quantities (`1 katori`, `2 tbsp`, `200g`) and resolves nutrition through **IFCT 2017 → INDB → USDA → Groq fallback**.
+- **Editable & Loggable:** Rename recipes inline, adjust servings with live recalculation, expand/collapse ingredients, verify nutrients on Google, and **Log 1 Serving** straight to your Journal.
+
+### 3. Persistent AI Nutrition Companion (`/assistant`)
+- **Per-User Chat Memory:** Persists conversation history in MongoDB (`ChatMessage`).
+- **Live Context Awareness:** Reads today's remaining **Calorie / Protein / Carb / Fat** budget, your **Nutrition Memory** (staples, 7-day frequent foods, skipped-meal patterns), **RAG** guidelines, and **IFCT 2017** candidates, with 1-tap meal logging cards.
+
+### 4. Daily Food Journal & Hostel Mess Planner (`/tracker`, `/planner`)
+- **Immutable Meal Snapshots:** `FoodLog` stores `nutrientSnapshot` at log time so historical reports never drift, with `idempotencyKey` deduplication to prevent duplicate logs on retries.
+- **5 Logging Modes:** AI Estimate (with `0.5x–2x` portion & extra oil/ghee adjusters), Label OCR, Real-Time Food Search, Manual Entry, and Barcode.
+- **Hostel / PG Mess Mode:** Upload weekly mess menus (`PDF`, `XLSX`, `CSV`, or photo OCR) and generate 1-, 3-, or 7-day plans adapted to your mess menu + budget protein add-ons.
+- **Planned ≠ Consumed:** Meal plans stay separate from `FoodLog` until confirmed with **`+ I Ate This`**.
+
+### 5. Insights, Profile & Caching (`/reports`, `/profile`)
+- **Analytics & PDF Export:** Weekly/monthly calorie trends, macro distribution, weight progress, and multi-page PDF export (`src/lib/pdf.ts`).
+- **Transparent Health Formulas:** Profile displays live **BMI** and **Mifflin-St Jeor TDEE** calculations.
+- **MongoDB AI Response Caching (`AICache`):** Deterministic SHA-256 caching across meal analysis, ingredient explanations, meal estimates, and meal plans with TTL eviction, `cachedAt` timestamps, and `force` refresh.
 
 ---
 
 ## Tech Stack
 
-- **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript
-- **Styling & Animation:** Tailwind CSS, Framer Motion, Lucide Icons
-- **Database:** MongoDB & Mongoose (`nutrition_knowledge` collection for RAG vectors)
-- **AI & RAG:** Groq SDK (`groq-sdk`), Zod (`zod`), `@huggingface/transformers` (`Xenova/multilingual-e5-small`), `@langchain/textsplitters`
-- **Food & Document Parsing:** `@ifct2017/compositions`, Open Food Facts API, `html5-qrcode`, `tesseract.js`, `pdf-parse`, `xlsx`
-- **Auth & Security:** `jose` (JWT), `bcryptjs`
+| Layer | Technologies |
+| :--- | :--- |
+| **Framework** | Next.js 16.5.1 (App Router, Turbopack), React 19, TypeScript |
+| **UI & Motion** | Google Stitch Editorial Design System (`Plus Jakarta Sans`, `Spline Sans Mono`), Framer Motion, Lucide Icons |
+| **Database** | MongoDB & Mongoose (`User`, `Product`, `FoodLog`, `Recipe`, `RecipeImport`, `MealPlan`, `MessMenu`, `ChatMessage`, `NutritionKnowledge`, `AICache`) |
+| **AI & Validation** | Groq SDK (`openai/gpt-oss-120b`, `whisper-large-v3-turbo`), Zod |
+| **RAG & Embeddings** | `@huggingface/transformers` (`Xenova/multilingual-e5-small`, 384-dim), `@langchain/textsplitters`, MongoDB Atlas Vector Search + local cosine fallback |
+| **Food & Document APIs** | Open Food Facts, USDA FoodData Central, `@ifct2017/compositions`, INDB, PubChem, `html5-qrcode`, `tesseract.js`, `pdf-parse`, `xlsx` |
+| **Auth & Security** | `jose` (30-day JWTs in `httpOnly` cookies + `tokenVersion` revocation), `bcryptjs` |
 
 ---
 
 ## Getting Started
 
 ### 1. Prerequisites
+- **Node.js 20+**
+- **MongoDB** (local `mongodb://127.0.0.1:27017/vida-food` or MongoDB Atlas)
+- A **[Groq API key](https://console.groq.com/)**
 
-- Node.js 20+
-- MongoDB (local `mongodb://127.0.0.1:27017/vida-food` or MongoDB Atlas)
-- A [Groq API key](https://console.groq.com/)
-
-### 2. Install Dependencies
-
+### 2. Install & Configure
 ```bash
 npm install
 ```
 
-### 3. Configure Environment Variables
-
-Copy `.env.example` to `.env.local` and fill in your values:
+Copy `.env.example` to `.env.local` (or `.env`) and set:
 
 ```env
-# MongoDB connection string
 MONGODB_URI=mongodb://127.0.0.1:27017/vida-food
-
-# JWT secrets (use long random strings in production)
 JWT_SECRET=replace-with-a-strong-32-plus-char-access-secret
 JWT_REFRESH_SECRET=replace-with-a-strong-32-plus-char-refresh-secret
-
-# Groq API key for structured AI nutrition analysis, alternatives, and insights
 GROQ_API_KEY=gsk_your_groq_api_key_here
 GROQ_MODEL=openai/gpt-oss-120b
-
-# Optional RAG retrieval timeout in ms (default: 6000)
 RAG_TIMEOUT_MS=6000
 ```
 
-### 4. Run the Development Server
-
+### 3. Run Locally
 ```bash
 npm run dev
 ```
+Open [http://localhost:3000](http://localhost:3000).
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 5. Build, Lint & Test
-
+### 4. Build, Lint & Test
 ```bash
-# Typecheck and production build
-npm run build
+# Typecheck
+npx tsc --noEmit
 
-# Start production server
+# Production build & start
+npm run build
 npm run start
 
-# Lint
+# ESLint
 npm run lint
 
-# Run all unit tests (scoring, fallback classification/idempotency, RAG ranking/dedup)
+# Unit tests (scoring, fallback classification/idempotency, RAG ranking/dedup)
 node --experimental-strip-types --test src/lib/scoring.test.mjs src/lib/fallback.test.mjs src/lib/rag/rag.test.mjs
 
-# Warm up RAG embeddings & corpus locally (optional)
+# Optional: warm up RAG embeddings & corpus
 curl http://localhost:3000/api/health?warmup=1
 ```
 
@@ -113,7 +141,7 @@ curl http://localhost:3000/api/health?warmup=1
 
 ## MongoDB Atlas Vector Search Setup (Optional)
 
-When running on local MongoDB, RAG retrieval automatically uses `local_hybrid_fallback`. When deploying with **MongoDB Atlas**, create a Vector Search index named **`nutrition_vector_index`** on the **`nutrition_knowledge`** collection:
+On local MongoDB, RAG automatically uses `local_hybrid_fallback`. On **MongoDB Atlas**, create a Vector Search index named **`nutrition_vector_index`** on the **`nutrition_knowledge`** collection:
 
 ```json
 {
@@ -124,14 +152,8 @@ When running on local MongoDB, RAG retrieval automatically uses `local_hybrid_fa
       "numDimensions": 384,
       "similarity": "cosine"
     },
-    {
-      "type": "filter",
-      "path": "metadata.category"
-    },
-    {
-      "type": "filter",
-      "path": "metadata.language"
-    }
+    { "type": "filter", "path": "metadata.category" },
+    { "type": "filter", "path": "metadata.language" }
   ]
 }
 ```
@@ -143,31 +165,31 @@ When running on local MongoDB, RAG retrieval automatically uses `local_hybrid_fa
 ```text
 src/
 ├── app/
-│   ├── (pages)/
-│   │   ├── page.tsx                  # Auth-aware Home Dashboard / Landing view
-│   │   ├── onboarding/               # 5-screen guided onboarding & first-analysis flow
-│   │   ├── scan/                     # Food Analysis Hub (meal/photo, barcode, search)
-│   │   ├── scan/results/             # Dedicated Food Analysis Results & corrections
-│   │   ├── product/[barcode]/        # Product overview, deterministic score, AI & fallback
-│   │   ├── compare/                  # Side-by-side product comparison
-│   │   ├── tracker/                  # Daily food journal, staples, combos, OCR & water
-│   │   ├── planner/                  # Goal-based meal planner & Hostel Mess Mode
-│   │   ├── assistant/                # RAG-grounded AI Nutrition Companion
-│   │   ├── reports/                  # Insights, trends & downloadable PDF export
-│   │   ├── profile/                  # Health metrics, BMI/TDEE formulas & preferences
-│   │   └── api-workbench/            # Built-in API testing console
-│   └── api/
+│   ├── (pages)/                  # Editorial UI routes
+│   │   ├── page.tsx              # Auth-aware Home Dashboard / Landing view
+│   │   ├── onboarding/           # Guided goal-first onboarding
+│   │   ├── scan/ & scan/results/ # Food Analysis Hub & dedicated results
+│   │   ├── product/[barcode]/    # Deterministic score, AI insights & ingredient modal
+│   │   ├── recipes/              # Recipe Intelligence (URL / caption / screenshot)
+│   │   ├── compare/              # Side-by-side product comparison
+│   │   ├── tracker/              # Daily Food Journal, staples, combos, OCR & water
+│   │   ├── planner/              # Meal Planner & Hostel Mess Mode
+│   │   ├── assistant/            # Persistent RAG-grounded AI Companion
+│   │   ├── reports/              # Trends, insights & PDF export
+│   │   └── profile/              # BMI/TDEE transparency & preferences
+│   └── api/                      # Next.js App Router REST endpoints
 │       ├── auth/                 # register, login, refresh, logout, me
 │       ├── products/             # search, [barcode], analyze, alternatives
+│       ├── recipes/              # import, [id], [id]/recalculate, [id]/log
 │       ├── logs/                 # CRUD, estimate, parse-label, copy-yesterday
 │       ├── staples/ & combos/    # Usual foods & saved meal combos
 │       ├── mess-menu/ & planner/ # Mess menu upload/parse & meal plan generation
-│       ├── assistant/ & rag/     # Companion chat, RAG ingest & vector query
-│       ├── reports/              # Calorie & product nutrition reports
-│       ├── water/, weight/, stats/
-│       └── health/
+│       ├── assistant/ & rag/     # Per-user companion chat, RAG ingest & query
+│       └── reports/, water/, weight/, stats/, health/
 ├── lib/
-│   └── rag/                      # embeddings.ts, ingest.ts, retrieve.ts
-├── models/                       # Mongoose schemas (User, Product, FoodLog, NutritionKnowledge, etc.)
-└── components/                   # AppShell & shared UI components
+│   ├── recipes/                  # Source extraction, Whisper transcription, nutrition & pipeline
+│   ├── rag/                      # embeddings.ts, ingest.ts, retrieve.ts, scoring.ts
+│   └── schemas/                  # Zod schemas (index + recipe.ts)
+├── models/                       # Mongoose schemas (User, Product, FoodLog, Recipe, AICache, etc.)
+└── components/                   # AppShell, FoodAnalyzer, ToastProvider & fallback components
 ```
