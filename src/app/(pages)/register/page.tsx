@@ -116,37 +116,42 @@ export default function RegisterPage() {
     );
   }
 
-  async function submitRegistration() {
+  async function submitRegistration(skipBiometrics = false) {
     setError(null);
-    if (!recommendedTargets) {
-      setError('Please enter valid age, height (cm), and weight (kg).');
+    if (!skipBiometrics && !recommendedTargets) {
+      setError('Please enter valid age, height (cm), and weight (kg), or click Skip for now.');
       return;
     }
     setSubmitting(true);
 
+    const payload: Record<string, unknown> = {
+      name,
+      email,
+      password,
+      dietaryPreferences,
+      livingSetup,
+    };
+
+    if (!skipBiometrics && recommendedTargets) {
+      payload.dailyCalorieGoal = recommendedTargets.calories;
+      payload.macroGoals = {
+        protein: recommendedTargets.protein,
+        carbs: recommendedTargets.carbs,
+        fat: recommendedTargets.fat,
+      };
+      payload.biometrics = {
+        age: Number(age),
+        gender,
+        heightCm: Number(heightCm),
+        weightKg: Number(weightKg),
+        activityLevel,
+        fitnessGoal,
+      };
+    }
+
     const res = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({
-        name,
-        email,
-        password,
-        dailyCalorieGoal: recommendedTargets.calories,
-        macroGoals: {
-          protein: recommendedTargets.protein,
-          carbs: recommendedTargets.carbs,
-          fat: recommendedTargets.fat,
-        },
-        dietaryPreferences,
-        livingSetup,
-        biometrics: {
-          age: Number(age),
-          gender,
-          heightCm: Number(heightCm),
-          weightKg: Number(weightKg),
-          activityLevel,
-          fitnessGoal,
-        },
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
@@ -500,6 +505,24 @@ export default function RegisterPage() {
                 <ArrowRight size={16} />
               </motion.button>
             </div>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void submitRegistration(true)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                fontSize: 12.5,
+                fontWeight: 600,
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                alignSelf: 'center',
+                marginTop: 4,
+              }}
+            >
+              Skip body details for now & enter app →
+            </button>
           </form>
         )}
 

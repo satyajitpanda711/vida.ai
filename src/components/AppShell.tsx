@@ -11,6 +11,8 @@ import {
   Bot,
   CalendarDays,
   ChefHat,
+  ChevronDown,
+  ChevronRight,
   Home,
   LogIn,
   PanelLeftClose,
@@ -23,15 +25,15 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 
 const PRIMARY_NAV_ITEMS = [
-  { href: '/', label: 'Home', icon: Home },
-  { href: '/tracker', label: 'Journal', icon: BookOpen },
-  { href: '/scan', label: 'Analyze', icon: Sparkles, isPrimaryAction: true },
-  { href: '/reports', label: 'Insights', icon: BarChart3 },
-  { href: '/profile', label: 'Profile', icon: User },
+  { href: '/', label: 'Home', icon: Home, showOnMobile: true },
+  { href: '/tracker', label: 'Journal', icon: BookOpen, showOnMobile: true },
+  { href: '/scan', label: 'Analyze', icon: Sparkles, isPrimaryAction: true, showOnMobile: true },
+  { href: '/recipes', label: 'Recipes', icon: ChefHat, showOnMobile: false },
+  { href: '/reports', label: 'Insights', icon: BarChart3, showOnMobile: true },
+  { href: '/profile', label: 'Profile', icon: User, showOnMobile: true },
 ];
 
 const SECONDARY_NAV_ITEMS = [
-  { href: '/recipes', label: 'Recipes', icon: ChefHat },
   { href: '/planner', label: 'Meal Planner', icon: CalendarDays },
   { href: '/assistant', label: 'AI Companion', icon: Bot },
   { href: '/compare', label: 'Compare', icon: ArrowLeftRight },
@@ -60,6 +62,10 @@ export function AppShell({
   >([]);
   const [liveSearching, setLiveSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const isSecondaryRouteActive = SECONDARY_NAV_ITEMS.some((item) =>
+    pathname.startsWith(item.href)
+  );
+  const [moreOpen, setMoreOpen] = useState(isSecondaryRouteActive);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const firstName = user?.name?.split(' ')[0] || 'Guest';
@@ -225,40 +231,60 @@ export function AppShell({
             </nav>
 
             {!sidebarCollapsed ? (
-              <div style={shellStyles.sectionDivider}>MORE TOOLS</div>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((v) => !v)}
+                style={{
+                  ...shellStyles.sectionDivider,
+                  background: 'transparent',
+                  border: 'none',
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                  paddingRight: 4,
+                }}
+                aria-expanded={moreOpen}
+              >
+                <span>MORE TOOLS</span>
+                {moreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              </button>
             ) : (
               <div style={shellStyles.collapsedDivider} />
             )}
-            <nav style={shellStyles.nav} aria-label="Secondary tools">
-              {SECONDARY_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = pathname.startsWith(item.href);
+            {(moreOpen || isSecondaryRouteActive || sidebarCollapsed) && (
+              <nav style={shellStyles.nav} aria-label="Secondary tools">
+                {SECONDARY_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = pathname.startsWith(item.href);
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={item.label}
-                    style={{
-                      ...shellStyles.navLink,
-                      justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
-                      padding: sidebarCollapsed ? '10px 0' : '10px 12px',
-                      background: isActive ? '#F5F5F3' : 'transparent',
-                      color: isActive ? '#111111' : '#6E6E6B',
-                      borderColor: isActive ? '#D4D4D0' : 'transparent',
-                      fontSize: 13,
-                    }}
-                  >
-                    <Icon
-                      size={16}
-                      strokeWidth={1.75}
-                      color={isActive ? '#111111' : '#6E6E6B'}
-                    />
-                    {!sidebarCollapsed && <span style={{ flex: 1 }}>{item.label}</span>}
-                  </Link>
-                );
-              })}
-            </nav>
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      title={item.label}
+                      style={{
+                        ...shellStyles.navLink,
+                        justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                        padding: sidebarCollapsed ? '10px 0' : '10px 12px',
+                        background: isActive ? '#F5F5F3' : 'transparent',
+                        color: isActive ? '#111111' : '#6E6E6B',
+                        borderColor: isActive ? '#D4D4D0' : 'transparent',
+                        fontSize: 13,
+                      }}
+                    >
+                      <Icon
+                        size={16}
+                        strokeWidth={1.75}
+                        color={isActive ? '#111111' : '#6E6E6B'}
+                      />
+                      {!sidebarCollapsed && <span style={{ flex: 1 }}>{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
           </div>
 
           {/* Editorial Olive Footnote */}
@@ -385,7 +411,7 @@ export function AppShell({
 
       {/* Fixed 5-Destination Mobile Bottom Nav */}
       <nav className="vida-mobile-only" aria-label="Primary navigation" style={shellStyles.mobileNav}>
-        {PRIMARY_NAV_ITEMS.map((item) => {
+        {PRIMARY_NAV_ITEMS.filter((item) => item.showOnMobile).map((item) => {
           const Icon = item.icon;
           const isActive =
             item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);

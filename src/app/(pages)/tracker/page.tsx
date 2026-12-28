@@ -864,6 +864,33 @@ export default function TrackerPage() {
             </div>
           )}
 
+          {/* 5-Second Quick Log Strip */}
+          <div style={styles.quickStrip}>
+            <span style={styles.quickLabel}>QUICK LOG</span>
+            <button
+              type="button"
+              onClick={() => void handleCopyYesterday()}
+              style={styles.quickPill}
+            >
+              <Copy size={12} />
+              <span>Repeat Yesterday</span>
+            </button>
+            {staples.slice(0, 5).map((s) => (
+              <button
+                key={s._id}
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleOneTapStaple(s._id)}
+                style={styles.quickPill}
+              >
+                <Plus size={12} />
+                <span>
+                  {s.name} ({Math.round(s.nutrients.calories ?? 0)} kcal)
+                </span>
+              </button>
+            ))}
+          </div>
+
           {/* Add Food Drawer */}
           {showAdd && (
             <motion.section
@@ -1754,6 +1781,34 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  quickStrip: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    padding: '10px 12px',
+    background: '#F5F5F3',
+    border: '1px solid #D4D4D0',
+  },
+  quickLabel: {
+    fontFamily: 'var(--font-mono, monospace)',
+    fontSize: 10.5,
+    letterSpacing: '0.08em',
+    color: '#6E6E6B',
+    marginRight: 4,
+  },
+  quickPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    padding: '6px 10px',
+    background: '#FFFFFF',
+    border: '1px solid #D4D4D0',
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#111111',
+    cursor: 'pointer',
   },
   mainGrid: {
     display: 'grid',

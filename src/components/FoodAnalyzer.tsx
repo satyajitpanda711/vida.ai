@@ -89,6 +89,7 @@ export function FoodAnalyzer({
   const [baseAnalysis, setBaseAnalysis] = useState<FoodAnalysis | null>(initialAnalysis);
 
   const [scale, setScale] = useState<number>(1);
+  const [oilLevel, setOilLevel] = useState<'light' | 'normal' | 'rich'>('normal');
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
   const [cacheMeta, setCacheMeta] = useState<{
@@ -196,6 +197,7 @@ export function FoodAnalyzer({
       }
       setBaseAnalysis(data);
       setScale(1);
+      setOilLevel('normal');
       const editable: EditableFoodAnalysis = {
         ...data,
         mealType: inferDefaultMealType(),
@@ -267,21 +269,32 @@ export function FoodAnalyzer({
     await onLogMeal(manualAnalysis);
   }
 
-  function applyScale(nextScale: number) {
+  function applyAdjustments(
+    nextScale: number,
+    nextOil: 'light' | 'normal' | 'rich' = oilLevel
+  ) {
     if (!baseAnalysis || !analysis) return;
     setScale(nextScale);
-    const round1 = (n: number) => Math.round(n * nextScale * 10) / 10;
+    setOilLevel(nextOil);
+    const oilFatDelta = nextOil === 'light' ? -5 : nextOil === 'rich' ? 8 : 0;
+    const round1 = (n: number) => Math.round(n * 10) / 10;
+    const adjustedFat = Math.max(0, round1(baseAnalysis.nutrients.fat * nextScale + oilFatDelta * nextScale));
+    const baseFatScaled = baseAnalysis.nutrients.fat * nextScale;
+    const calDelta = Math.round((adjustedFat - baseFatScaled) * 9);
+    const oilSuffix = nextOil === 'normal' ? '' : ` · ${nextOil} oil`;
     setAnalysis({
       ...analysis,
       portionLabel:
-        nextScale === 1 ? baseAnalysis.portionLabel : `${baseAnalysis.portionLabel} (${nextScale}x)`,
+        nextScale === 1
+          ? `${baseAnalysis.portionLabel}${oilSuffix}`
+          : `${baseAnalysis.portionLabel} (${nextScale}x${oilSuffix})`,
       nutrients: {
-        calories: Math.round(baseAnalysis.nutrients.calories * nextScale),
-        protein: round1(baseAnalysis.nutrients.protein),
-        carbs: round1(baseAnalysis.nutrients.carbs),
-        sugar: round1(baseAnalysis.nutrients.sugar),
-        fat: round1(baseAnalysis.nutrients.fat),
-        fiber: round1(baseAnalysis.nutrients.fiber),
+        calories: Math.max(0, Math.round(baseAnalysis.nutrients.calories * nextScale + calDelta)),
+        protein: round1(baseAnalysis.nutrients.protein * nextScale),
+        carbs: round1(baseAnalysis.nutrients.carbs * nextScale),
+        sugar: round1(baseAnalysis.nutrients.sugar * nextScale),
+        fat: adjustedFat,
+        fiber: round1(baseAnalysis.nutrients.fiber * nextScale),
         sodiumMg: Math.round(baseAnalysis.nutrients.sodiumMg * nextScale),
       },
     });
@@ -388,20 +401,35 @@ export function FoodAnalyzer({
           </div>
         </div>
 
-        {/* Portion Adjuster */}
+        {/* Portion & Oil Adjuster */}
         <div style={styles.scaleRow}>
-          <span style={styles.scaleLabel}>Adjust serving:</span>
+          <span style={styles.scaleLabel}>Serving:</span>
           {[0.5, 1, 1.5, 2].map((mult) => (
             <button
               key={mult}
               type="button"
-              onClick={() => applyScale(mult)}
+              onClick={() => applyAdjustments(mult, oilLevel)}
               style={{
                 ...styles.scaleChip,
                 ...(scale === mult ? styles.scaleChipActive : {}),
               }}
             >
               {mult}x
+            </button>
+          ))}
+          <span style={{ ...styles.scaleLabel, marginLeft: 8 }}>Oil:</span>
+          {(['light', 'normal', 'rich'] as const).map((oil) => (
+            <button
+              key={oil}
+              type="button"
+              onClick={() => applyAdjustments(scale, oil)}
+              style={{
+                ...styles.scaleChip,
+                textTransform: 'capitalize',
+                ...(oilLevel === oil ? styles.scaleChipActive : {}),
+              }}
+            >
+              {oil}
             </button>
           ))}
         </div>
@@ -412,6 +440,11 @@ export function FoodAnalyzer({
             label="Calories"
             value={analysis.nutrients.calories}
             unit="kcal"
+            subtext={
+              analysis.provenance !== 'user_entered'
+                ? `~${Math.round(analysis.nutrients.calories * 0.9)}–${Math.round(analysis.nutrients.calories * 1.1)} kcal range`
+                : undefined
+            }
             editing={editing}
             highlight
             onChange={(v) =>
@@ -711,6 +744,7 @@ function MacroStat({
   label,
   value,
   unit,
+  subtext,
   editing,
   highlight,
   onChange,
@@ -718,6 +752,7 @@ function MacroStat({
   label: string;
   value: number;
   unit: string;
+  subtext?: string;
   editing: boolean;
   highlight?: boolean;
   onChange: (val: number) => void;
@@ -740,10 +775,17 @@ function MacroStat({
           style={styles.macroInput}
         />
       ) : (
-        <div style={styles.macroValue}>
-          {value}
-          <span style={styles.macroUnit}> {unit}</span>
-        </div>
+        <>
+          <div style={styles.macroValue}>
+            {value}
+            <span style={styles.macroUnit}> {unit}</span>
+          </div>
+          {subtext ? (
+            <div style={{ fontSize: 11, color: '#6E6E6B', marginTop: 2 }}>
+              {subtext}
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
